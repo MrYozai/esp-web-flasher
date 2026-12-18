@@ -131,7 +131,8 @@ async function copy(text, btn) {
 $('copyLog').addEventListener('click', () => copy(logEl.textContent, $('copyLog')));
 
 // ---------- firmware list ----------
-const PRESETS = [0x0, 0x1000, 0x2000, 0x8000, 0xE000, 0x10000];
+// Quick picks for the common addresses; 0x2000 (C5/P4 bootloader) and 0xE000 (boot_app0) are detected or typed.
+const PRESETS = [0x0, 0x1000, 0x8000, 0x10000];
 
 async function addFiles(list) {
   for (const f of list) {

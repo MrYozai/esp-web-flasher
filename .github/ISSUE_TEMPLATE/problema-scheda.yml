@@ -1,0 +1,56 @@
+name: Problema con una scheda
+description: Flash o monitor non funzionano con la tua scheda o il tuo telefono
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Grazie! Più dettagli dai sull'hardware, più è facile capire cosa succede.
+  - type: input
+    id: scheda
+    attributes:
+      label: Scheda e chip
+      placeholder: es. Seeed XIAO ESP32-C3, ESP32 DevKitC, Wemos D1 mini
+    validations:
+      required: true
+  - type: dropdown
+    id: usb
+    attributes:
+      label: Collegamento USB
+      options:
+        - USB nativa Espressif (303A)
+        - CP2102 / CP210x
+        - CH340 / CH341
+        - CH9102 / CH343
+        - FTDI
+        - Non so
+    validations:
+      required: true
+  - type: input
+    id: dispositivo
+    attributes:
+      label: Telefono o computer, sistema e versione di Chrome
+      placeholder: es. Samsung S25 Ultra, Android 17, Chrome 150
+    validations:
+      required: true
+  - type: dropdown
+    id: metodo
+    attributes:
+      label: Metodo di collegamento (la scritta nel badge in alto)
+      options:
+        - Web Serial
+        - WebUSB
+    validations:
+      required: true
+  - type: textarea
+    id: cosa
+    attributes:
+      label: Cosa succede
+      description: Cosa hai fatto, cosa ti aspettavi e cosa è successo. Hai provato la modalità BOOT manuale?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Apri «Log» sotto il pulsante di flash, tocca «Copia log» e incollalo qui.
+      render: text

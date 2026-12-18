@@ -1,80 +1,165 @@
 # ESP Web Flasher
 
-Web app (installabile come app) per **flashare file `.bin`** e fare **monitor seriale** su ESP32 ed ESP8266 via USB, direttamente da Chrome su Android o sul computer. Niente da installare sul PC, niente APK.
+**Flash di firmware e monitor seriale per ESP32 ed ESP8266, dal browser.** Colleghi la scheda al telefono o al computer con un cavo USB, scegli il file `.bin` e lo scrivi. Non servono Arduino IDE, PlatformIO, Python o driver.
 
-## Cosa fa
+### 👉 [Apri l'app: mryozai.github.io/esp-web-flasher](https://mryozai.github.io/esp-web-flasher/)
+
+<p>
+  <img src="docs/screenshot-flash.png" alt="Scheda Flash: immagine unica per ESP32-C3 riconosciuta e scritta a 0x0" width="300">
+  &nbsp;
+  <img src="docs/screenshot-monitor.png" alt="Scheda Monitor: log ESP-IDF a colori di un ESP32-C3" width="300">
+</p>
+
+<sub>Schermate con dati di esempio.</sub>
+
+---
+
+## Funzioni
 
 **Flash**
-- Accetta un'immagine unica (`*.merged.bin`) o più file insieme (bootloader, partizioni, `boot_app0`, app).
-- Riconosce dal contenuto dei file il chip di destinazione e propone gli indirizzi giusti, compreso il bootloader a `0x0`, `0x1000` o `0x2000` secondo il chip.
-- Blocca indirizzi non allineati, file sovrapposti e file compilati per chip diversi.
-- Dopo la connessione legge il chip vero e **non scrive nulla** se il firmware è per un altro chip.
-- Reset automatico in download (oppure modalità BOOT manuale), scrittura compressa, verifica MD5, riavvio.
+- Un'immagine unica (`*.merged.bin`) oppure più file insieme: bootloader, partizioni, `boot_app0`, app.
+- Legge dal contenuto di ogni file il **chip di destinazione** e propone gli **indirizzi giusti**, bootloader compreso (`0x0`, `0x1000` o `0x2000` a seconda del chip).
+- Blocca prima di iniziare indirizzi non allineati, file che si sovrappongono e file compilati per chip diversi.
+- Dopo la connessione legge il chip vero: se il firmware è per un altro chip **non scrive nulla**.
+- Reset automatico in modalità download, oppure modalità BOOT manuale. Scrittura compressa, verifica MD5 e riavvio finale.
+- Opzione per cancellare tutta la flash. Velocità regolabile per le schede con convertitore USB-seriale.
 
 **Monitor seriale**
-- Baud da 9600 a 2 Mbaud, colori dei log ESP-IDF, orario per riga, invio comandi (LF, CRLF, CR), reset, copia e salvataggio in `.txt`.
-- Si ricollega da solo quando la scheda si resetta, va in deep sleep o il cavo viene staccato e riattaccato.
-- Si apre da solo dopo il flash per vedere i log di avvio.
-- Tiene lo schermo acceso mentre flasha o monitora.
+- Da 9600 a 2.000.000 baud, colori dei log ESP-IDF, orario per riga.
+- Invio di comandi con fine riga LF, CRLF, CR o nessuno. Pulsante di reset.
+- **Riconnessione automatica** quando la scheda si resetta, va in deep sleep o il cavo viene staccato e riattaccato.
+- Si apre da solo dopo il flash, per vedere subito il boot del nuovo firmware.
+- Copia o salva il log in `.txt`.
 
 **App**
-- Installabile da Chrome (⋮ → «Installa app» / «Aggiungi a schermata Home»).
-- Funziona offline dopo il primo avvio (service worker con le librerie in cache).
+- Si installa sulla schermata Home da Chrome e **funziona offline** dopo il primo avvio.
+- Tema chiaro e scuro, pensata prima di tutto per il telefono.
+- Tiene lo schermo acceso durante il flash e il monitor.
+- **Nessun dato lascia il dispositivo**: i `.bin` vengono letti in locale, non c'è un server.
 
-## Schede e collegamenti
+## Compatibilità
 
-| Collegamento | Esempi | Android ≤ 16 (WebUSB) | Android 17+ / computer (Web Serial) |
+### Browser e sistemi
+
+| | Supporto |
+|---|---|
+| Chrome su Android 17 o successivi | ✅ con Web Serial |
+| Chrome su Android fino al 16 | ✅ con WebUSB e i driver inclusi |
+| Chrome, Edge o Opera su Windows, macOS, Linux, ChromeOS | ✅ con Web Serial |
+| Firefox, Safari, iPhone e iPad | ❌ al momento senza accesso alla USB dal browser |
+| Browser interni di altre app (Telegram, Instagram…) | ❌ apri il link in Chrome |
+
+La pagina sceglie il metodo da sola. Si può forzare in **Collegamento**.
+
+### Chip
+
+ESP32 · ESP32-S2 · ESP32-S3 · ESP32-C2 · ESP32-C3 · ESP32-C5 · ESP32-C6 · ESP32-C61 · ESP32-H2 · ESP32-P4 · ESP8266
+
+### Collegamento USB della scheda
+
+| Collegamento | Schede tipiche | Android ≤ 16 (WebUSB) | Android 17+ e computer (Web Serial) |
 |---|---|---|---|
-| USB nativa Espressif | XIAO ESP32-C3, C6, S3 (porta «USB»), H2, C5, P4 | sì | sì |
-| USB nativa OTG | ESP32-S2, S3 con TinyUSB | sì, in modalità BOOT manuale | sì, in modalità BOOT manuale |
-| CH9102 / CH343 | molte devkit recenti | sì | sì |
-| CP2102 / CP2104 | DevKitC, NodeMCU-32S | sì (driver incluso) | se il sistema ha il driver |
-| CH340 / CH341 | Wemos D1 mini, cloni | sì (driver di esptool-js) | se il sistema ha il driver |
-| FTDI | vecchie schede | no | sì su computer |
+| USB nativa Espressif | XIAO ESP32-C3/C6/S3, C3/C6 SuperMini, S3 porta «USB» | ✅ | ✅ |
+| USB OTG nativa | ESP32-S2, S3 con firmware TinyUSB | ✅ con BOOT manuale | ✅ con BOOT manuale |
+| CH9102, CH343 | molte devkit recenti | ✅ | ✅ |
+| CP2102, CP2104 | ESP32 DevKitC, NodeMCU-32S | ✅ driver incluso | ✅ se il sistema ha il driver |
+| CH340, CH341 | Wemos D1 mini, NodeMCU v3, cloni | ✅ driver di esptool-js | ✅ se il sistema ha il driver |
+| FTDI | schede più vecchie | ❌ | ✅ su computer |
 
-Chip: ESP32, S2, S3, C2, C3, C5, C6, C61, H2, P4, ESP8266.
+## Come si usa
 
-## Pubblicarla con GitHub Pages
+1. Collega la scheda con un cavo USB **che porti i dati**. Sul telefono va bene un cavo USB-C ↔ USB-C, o un adattatore OTG.
+2. Tocca **Scegli file .bin** e seleziona il firmware. Controlla chip e indirizzi proposti.
+3. Tocca **Collega e flasha**, scegli la scheda dall'elenco e consenti l'accesso.
+4. Al termine la scheda riparte e si apre il monitor.
 
-WebUSB e Web Serial funzionano solo in HTTPS (o su `localhost`).
+Per il solo monitor: scheda **Monitor** → **Collega**.
 
-1. Settings → Pages → Source: **Deploy from a branch** → `main` / `(root)` → Save.
-2. Dopo un minuto apri `https://<utente>.github.io/esp-web-flasher/` in Chrome.
+### Quali file caricare
 
-> GitHub Pages su una repo **privata** richiede un piano a pagamento (Pro, Team o Enterprise). Con il piano gratuito: rendi pubblica la repo (non contiene segreti), oppure collega la repo privata a Cloudflare Pages o Netlify, che la pubblicano gratis.
+| Strumento | File da usare |
+|---|---|
+| Arduino IDE 2 | *Sketch → Export Compiled Binary*, poi `nome.ino.merged.bin` (tutto in uno), oppure `nome.ino.bin` a `0x10000` per aggiornare solo l'app |
+| PlatformIO | `.pio/build/<env>/firmware.bin` a `0x10000`, più `bootloader.bin` e `partitions.bin` per un flash completo |
+| ESP-IDF | `build/<progetto>.bin`, `build/bootloader/bootloader.bin`, `build/partition_table/partition-table.bin`, oppure un'unica immagine creata con `esptool.py merge_bin` |
+| ESPHome | il file `.factory.bin` per il primo flash |
 
-## Provarla in locale
+### Indirizzi
+
+| File | Indirizzo |
+|---|---|
+| Immagine unica (merged / factory) | `0x0` su tutti i chip |
+| Bootloader | `0x0` per C2, C3, C6, C61, H2, S3, ESP8266 · `0x1000` per ESP32, S2 · `0x2000` per C5, P4 |
+| Tabella partizioni | `0x8000` |
+| `boot_app0.bin` (Arduino) | `0xE000` |
+| App | `0x10000` |
+
+Gli indirizzi sono proposti in automatico: di solito non serve toccarli.
+
+## Risoluzione dei problemi
+
+| Problema | Soluzione |
+|---|---|
+| «La scheda non risponde» | Tieni premuto **BOOT**, premi e rilascia **RESET**, rilascia BOOT. Spunta *La scheda è già in modalità BOOT* e riprova. |
+| La scheda non compare nell'elenco | Prova un altro cavo (molti cavi portano solo la corrente). Attiva *Mostra tutti i dispositivi* in **Collegamento**. |
+| ESP32-S2 o S3 con TinyUSB | In BOOT la scheda ricompare come un dispositivo nuovo: tocca **Cambia** e sceglila di nuovo. |
+| Reset automatico che non funziona | Succede se il firmware usa i pin USB (GPIO18/19 sul C3) come I/O, o se la scheda non ha il circuito di reset: usa BOOT. |
+| Su Android 17 non vede la scheda | Prova **Collegamento → WebUSB**. |
+| «Browser senza accesso USB» | Apri il link in Chrome, non nel browser interno di un'altra app. |
+| Verifica MD5 fallita | Riprova con *Cancella tutta la flash prima*. Se ricapita, prova un cavo più corto o una porta diversa. |
+
+Non hai risolto? [Apri una segnalazione](https://github.com/MrYozai/esp-web-flasher/issues/new/choose) con il log (pulsante *Copia log*).
+
+## Installare come app
+
+In Chrome: menu ⋮ → **Installa app** (oppure *Aggiungi a schermata Home*). Si apre a schermo intero e, dopo il primo avvio con internet, funziona anche offline.
+
+## Sviluppo
+
+È un sito statico, senza build e senza dipendenze da installare.
 
 ```bash
+git clone https://github.com/MrYozai/esp-web-flasher.git
+cd esp-web-flasher
 python3 -m http.server 8000
-# poi apri http://localhost:8000 in Chrome
+# apri http://localhost:8000 in Chrome (localhost conta come HTTPS)
 ```
-
-## Struttura
 
 ```
 index.html              pagina
-css/style.css           stile (chiaro e scuro)
+css/style.css           stile, tema chiaro e scuro
 js/app.js               interfaccia: dispositivo, file, flash, monitor
-js/chips.js             tabella chip, analisi dei .bin, controlli sugli indirizzi
+js/chips.js             tabella dei chip, analisi dei .bin, controlli sugli indirizzi
 js/ports.js             scelta della porta, WebUSB o Web Serial, riconnessione
 js/drivers/cp210x.js    driver WebUSB per Silicon Labs CP210x
 js/flasher.js           flash con esptool-js
 js/monitor.js           monitor seriale
-js/libs.js              librerie da jsDelivr (versioni fissate)
-sw.js                   cache offline
+js/libs.js              librerie caricate da jsDelivr (versioni fissate)
+sw.js                   cache per l'uso offline
 manifest.webmanifest    installazione come app
 ```
 
-Librerie: [esptool-js](https://github.com/espressif/esptool-js) 0.7.1 (Espressif, Apache-2.0), [web-serial-polyfill](https://github.com/google/web-serial-polyfill) 1.0.15 (Google, Apache-2.0), [spark-md5](https://github.com/satazor/js-spark-md5) 3.0.2.
+- **Ad ogni modifica** cambia `VERSION` in `sw.js`, altrimenti chi ha l'app installata resta sulla versione in cache.
+- **Nuovo chip**: aggiungi una riga a `CHIPS` in `js/chips.js` con l'id dell'immagine e l'indirizzo del bootloader.
+- **Nuovo convertitore USB**: scrivi un driver in `js/drivers/` con l'interfaccia di una `SerialPort` di Web Serial (`open`, `close`, `getInfo`, `setSignals`, `readable`, `writable`) e collegalo in `driverFor()` dentro `js/ports.js`.
+- **Pubblicazione**: GitHub Pages dal branch `main`, cartella principale.
 
-**Dopo ogni modifica** cambia `VERSION` in `sw.js`, altrimenti chi ha l'app installata continua a vedere la versione in cache.
+### Come funziona
 
-## Note
+- Il protocollo del bootloader ROM è quello di [esptool-js](https://github.com/espressif/esptool-js) di Espressif.
+- Su Android fino al 16 Chrome non ha Web Serial per la USB, ma ha WebUSB. La pagina si collega direttamente alla periferica USB: le seriali USB standard (USB nativa Espressif, CH9102, CH343) con [web-serial-polyfill](https://github.com/google/web-serial-polyfill), il CP210x con un driver incluso, il CH340 con il driver di esptool-js.
+- Su Android 17 e sui computer usa Web Serial. Chrome nasconde la versione di Android nello user agent, quindi la pagina la legge con le User-Agent Client Hints.
 
-- Su Android Chrome nasconde la versione del sistema nello user agent: la pagina la legge con le User-Agent Client Hints e su Android 17+ usa Web Serial, altrimenti WebUSB. Si può forzare in «Collegamento».
-- Se il reset automatico non funziona (firmware che usa i pin USB, S2/TinyUSB, convertitori senza circuito di reset): tieni BOOT, premi RESET, rilascia BOOT e spunta «La scheda è già in modalità BOOT».
+## Crediti e licenza
 
-## Stato
+- [esptool-js](https://github.com/espressif/esptool-js): Espressif Systems, Apache-2.0
+- [web-serial-polyfill](https://github.com/google/web-serial-polyfill): Google, Apache-2.0
+- [spark-md5](https://github.com/satazor/js-spark-md5): André Cruz, WTFPL / MIT
 
-Prima versione. Logica di analisi dei file, driver CP210x e monitor provati con dispositivi simulati. Da verificare sulle schede vere: XIAO ESP32-C3 via WebUSB e via Web Serial su Android 17, CP2102 e CH340 via WebUSB.
+Codice di questo progetto rilasciato con licenza [MIT](LICENSE).
+
+---
+
+### In English
+
+**ESP Web Flasher** flashes `.bin` firmware and provides a serial monitor for ESP32-family chips and ESP8266, straight from Chrome on Android or desktop, over USB. It detects the target chip from the image headers, proposes the right offsets, refuses to flash an image built for a different chip, and includes WebUSB drivers (CDC, CP210x, CH34x) for Android versions without Web Serial. Installable as a PWA, works offline, nothing leaves your device. **[Open the app →](https://mryozai.github.io/esp-web-flasher/)**
