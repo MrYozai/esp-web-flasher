@@ -208,12 +208,14 @@ $('pickDev').addEventListener('click', async () => {
   const wasMonitoring = monitor.running;
   try { await choose(); } catch (e) { if (!offerWebUsb(e, $('pickDev'))) toast(e.message); return; }
   if (wasMonitoring) { await monitor.stop(); startMonitor(conn); return; }
-  if ($('autoProbe').checked) runProbe();
+  if ($('autoProbe').checked) runProbe({ auto: true });
 });
 $('probeBtn').addEventListener('click', () => runProbe({ force: true }));
 
 // Reads chip, flash and MAC through the bootloader, then lets the board run again.
-async function runProbe({ force = false } = {}) {
+// auto: started by plugging in, by Scegli or at startup. A board that was just plugged in is often
+// still booting (and Android may still be handing it to Chrome), so wait a moment and retry quietly.
+async function runProbe({ force = false, auto = false, settle = 0 } = {}) {
   if (!conn || busy || probing) return;
   const wasMonitoring = monitor.running;
   if (wasMonitoring && !force) return;
@@ -224,18 +226,30 @@ async function runProbe({ force = false } = {}) {
   $('hudEyebrow').textContent = 'Scansione in corso';
   $('devGuess').textContent = 'Leggo chip, flash e MAC dal bootloader…';
   syncControls();
+  const tries = auto ? 3 : 1;
   try {
     if (wasMonitoring) await monitor.stop();
-    const fresh = await findAgain(conn).catch(() => null);
-    if (!fresh) throw new UserMsg('Non trovo più la scheda: ricollegala.');
-    conn = fresh;
-    board = await probe(conn, { manual: $('manual').checked, terminal: probeTerminal });
+    if (settle) await sleep(settle);
+    for (let i = 1; ; i++) {
+      try {
+        const fresh = await findAgain(conn).catch(() => null);
+        if (!fresh) throw new UserMsg('Non trovo più la scheda: ricollegala.');
+        conn = fresh;
+        board = await probe(conn, { manual: $('manual').checked, terminal: probeTerminal });
+        break;
+      } catch (e) {
+        log(`Scansione, tentativo ${i}/${tries}: ${e?.message ?? e}`);
+        if (i >= tries) throw e;
+        $('devGuess').textContent = `La scheda si sta ancora avviando, riprovo… (${i + 1}/${tries})`;
+        await sleep(1200 * i);
+      }
+    }
     haptic(25);
     toast(`Riconosciuta: ${guessBoard(conn, board.chip)}`);
   } catch (e) {
     console.error(e);
     board = null;
-    toast(e instanceof UserMsg ? e.message : explain(e, conn));
+    toast(e instanceof UserMsg ? e.message : explain(e, conn), conn ? { label: 'Riprova', run: () => runProbe({ force: true }) } : null);
     haptic([60, 40, 60]);
   } finally {
     probing = false;
@@ -270,21 +284,22 @@ function onPlug(e) {
   conn = c;
   if (isNew) board = null;
   showDevice();
-  if ($('autoProbe').checked && (isNew || !board)) runProbe();
+  if ($('autoProbe').checked && (isNew || !board)) runProbe({ auto: true, settle: 900 });
 }
 function onUnplug(e) {
   const c = eventConn(e);
-  if (!c || !sameBoard(c, conn) || busy || probing || monitor.running || Date.now() < quietUntil) return;
+  if (!c || !sameBoard(c, conn) || busy || probing || monitor.running) return;
   // A reset also unplugs the board for a moment: only give up if it stays away.
   clearTimeout(unplugTimer);
-  unplugTimer = setTimeout(() => {
-    if (busy || probing || monitor.running) return;
+  unplugTimer = setTimeout(async () => {
+    if (busy || probing || monitor.running || !conn) return;
+    if (await findAgain(conn).catch(() => null)) return; // it came back
     conn = null;
     board = null;
     showDevice();
     scramble($('devName'), 'Scheda scollegata');
     $('devGuess').textContent = 'Ricollegala: la riconosco da sola.';
-  }, 2500);
+  }, Math.max(2500, quietUntil - Date.now() + 1500));
 }
 function watchPlug() {
   const api = pickApi($('api').value);
@@ -731,7 +746,7 @@ Promise.all([libsReady, platformReady]).then(async () => {
     if (boards.length === 1 && !conn) {
       conn = boards[0];
       showDevice();
-      if ($('autoProbe').checked) runProbe();
+      if ($('autoProbe').checked) runProbe({ auto: true });
     }
   } catch { /* no permission yet */ }
 });

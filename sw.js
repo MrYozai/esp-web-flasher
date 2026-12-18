@@ -1,6 +1,6 @@
 // Offline cache: the app shell plus the pinned CDN libraries and fonts.
 // Bump VERSION whenever you change any file of the app.
-const VERSION = 'ewf-v6';
+const VERSION = 'ewf-v7';
 const SHELL = [
   './',
   './index.html',
