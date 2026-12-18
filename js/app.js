@@ -366,5 +366,12 @@ addEventListener('scroll', () => appbar.classList.toggle('scrolled', scrollY > 4
 
 // ---------- offline / install ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // When a new version takes over, reload once, but never in the middle of a flash or a monitor session.
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    if (!busy && !monitor.running) location.reload();
+    else toast('Nuova versione disponibile: ricarica la pagina quando hai finito.');
+  });
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

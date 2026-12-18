@@ -1,6 +1,6 @@
 // Offline cache: the app shell plus the pinned CDN libraries and fonts.
 // Bump VERSION whenever you change any file of the app.
-const VERSION = 'ewf-v3';
+const VERSION = 'ewf-v4';
 const SHELL = [
   './',
   './index.html',
@@ -35,11 +35,15 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
-    // App files: answer from cache, refresh in the background.
+    // App files: network first, so an update shows up at once; the cache answers offline.
     e.respondWith(caches.open(VERSION).then(async (cache) => {
-      const hit = await cache.match(req, { ignoreSearch: true });
-      const net = fetch(req).then((res) => { if (res.ok) cache.put(req, res.clone()); return res; }).catch(() => hit);
-      return hit || net;
+      try {
+        const res = await fetch(req, { cache: 'no-cache' });
+        if (res.ok) cache.put(req, res.clone());
+        return res;
+      } catch {
+        return (await cache.match(req, { ignoreSearch: true })) ?? Response.error();
+      }
     }));
   } else if (CDN.includes(url.hostname)) {
     // Pinned library versions never change: cache first.
