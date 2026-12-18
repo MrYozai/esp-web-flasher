@@ -261,9 +261,9 @@ function watchPlug() {
   const api = pickApi($('api').value);
   if (plugApi === api) return;
   const target = (a) => (a === 'serial' ? navigator.serial : navigator.usb);
-  if (plugApi) { target(plugApi).removeEventListener('connect', onPlug); target(plugApi).removeEventListener('disconnect', onUnplug); }
+  if (plugApi) { target(plugApi)?.removeEventListener?.('connect', onPlug); target(plugApi)?.removeEventListener?.('disconnect', onUnplug); }
   plugApi = api;
-  if (api) { target(api).addEventListener('connect', onPlug); target(api).addEventListener('disconnect', onUnplug); }
+  if (api) { target(api)?.addEventListener?.('connect', onPlug); target(api)?.addEventListener?.('disconnect', onUnplug); }
 }
 
 // ---------- logs ----------
