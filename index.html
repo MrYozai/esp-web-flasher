@@ -2,162 +2,233 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ESP Web Flasher</title>
 <meta name="description" content="Flash di file .bin e monitor seriale per ESP32 ed ESP8266 via USB, da Chrome su Android o sul computer.">
-<meta name="theme-color" content="#1240e0">
+<meta name="theme-color" content="#fbf8ff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121318" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="css/style.css">
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
 
-<header class="strip">
-  <div class="wrap">
-    <h1>ESP Web Flasher</h1>
-    <p>Flash e monitor seriale per ESP32 ed ESP8266 via USB, direttamente da Chrome sul telefono o sul computer.</p>
-    <span class="pill" id="support">Carico le librerie…</span>
+<!-- Material Symbols (Apache-2.0), as an inline sprite so icons work offline. -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M20 4H4c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.89-2-2-2zm0 14H4V8h16v10zm-2-1h-6v-2h6v2zM7.5 17l-1.41-1.41L8.67 13l-2.59-2.59L7.5 9l4 4-4 4z"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></symbol>
+  <symbol id="i-usb" viewBox="0 0 24 24"><path d="M15 7v4h1v2h-3V5h2l-3-4-3 4h2v8H8v-2.07c.7-.37 1.2-1.08 1.2-1.93 0-1.21-.99-2.2-2.2-2.2-1.21 0-2.2.99-2.2 2.2 0 .85.5 1.56 1.2 1.93V13c0 1.11.89 2 2 2h3v3.05c-.71.37-1.2 1.1-1.2 1.95 0 1.22.99 2.2 2.2 2.2 1.21 0 2.2-.98 2.2-2.2 0-.85-.49-1.58-1.2-1.95V15h3c1.11 0 2-.89 2-2v-2h1V7h-4z"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM8 15.01l1.41 1.41L11 14.84V19h2v-4.16l1.59 1.59L16 15.01 12.01 11 8 15.01z"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 24 24"><path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/></symbol>
+  <symbol id="i-delete" viewBox="0 0 24 24"><path d="M16 9v10H8V9h8m-1.5-6h-5l-1 1H5v2h14V4h-3.5l-1-1zM18 7H6v12c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M12 5V2L8 6l4 4V7c3.31 0 6 2.69 6 6 0 2.97-2.17 5.43-5 5.91v2.02c3.95-.49 7-3.85 7-7.93 0-4.42-3.58-8-8-8zm-6 8c0-1.65.67-3.15 1.76-4.24L6.34 7.34C4.9 8.79 4 10.79 4 13c0 4.08 3.05 7.44 7 7.93v-2.02c-2.83-.48-5-2.94-5-5.91z"/></symbol>
+  <symbol id="i-sweep" viewBox="0 0 24 24"><path d="M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></symbol>
+  <symbol id="i-unlink" viewBox="0 0 24 24"><path d="M17 7h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1 0 1.43-.98 2.63-2.31 2.98l1.46 1.46C20.88 15.61 22 13.95 22 12c0-2.76-2.24-5-5-5zm-1 4h-2.19l2 2H16zM2 4.27l3.11 3.11C3.29 8.12 2 9.91 2 12c0 2.76 2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1 0-1.59 1.21-2.9 2.76-3.07L8.73 11H8v2h2.73L13 15.27V17h1.73l4.01 4L20 19.74 3.27 3 2 4.27z"/></symbol>
+  <symbol id="i-schedule" viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></symbol>
+  <symbol id="i-bottom" viewBox="0 0 24 24"><path d="M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><path d="M22 9V7h-2V5c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2v-2h-2V9h2zm-4 10H4V5h14v14zM6 13h5v4H6zm6-6h4v3h-4zM6 7h5v5H6zm6 4h4v6h-4z"/></symbol>
+  <symbol id="i-warning" viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></symbol>
+  <symbol id="i-error" viewBox="0 0 24 24"><path d="M11 15h2v2h-2zm0-8h2v6h-2zm.99-5C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/></symbol>
+</svg>
+
+<header class="appbar">
+  <div class="wrap appbar-in">
+    <img class="logo" src="icons/icon.svg" alt="" width="40" height="40">
+    <div class="appbar-text">
+      <h1>ESP Web Flasher</h1>
+      <span class="status-line" id="support">Carico le librerie…</span>
+    </div>
   </div>
 </header>
 
-<div class="devbar">
-  <div class="wrap devrow">
-    <div class="dev">
-      <span class="label">Dispositivo</span>
-      <strong id="devName">Nessuno</strong>
-      <span class="meta" id="devMeta">collega la scheda</span>
-    </div>
-    <button class="btn" id="pickDev">Scegli</button>
-  </div>
-  <nav class="wrap tabs" role="tablist" aria-label="Sezioni">
-    <button role="tab" id="tab-flash" aria-controls="panel-flash" aria-selected="true">Flash</button>
-    <button role="tab" id="tab-monitor" aria-controls="panel-monitor" aria-selected="false">Monitor <span class="dot" id="monDot" hidden></span></button>
-  </nav>
-</div>
-
 <main class="wrap">
-  <section id="panel-flash" role="tabpanel" aria-labelledby="tab-flash">
-    <div class="panel" id="filesPanel">
-      <h2>Firmware <small id="fsum"></small></h2>
-      <label class="btn" for="pick" id="pickBtn">＋ Scegli file .bin</label>
-      <input type="file" id="pick" multiple hidden>
+  <section class="card device" aria-label="Dispositivo">
+    <span class="avatar"><svg class="ic"><use href="#i-usb"/></svg></span>
+    <div class="device-text">
+      <strong id="devName">Nessun dispositivo</strong>
+      <span id="devMeta">collega la scheda e tocca «Scegli»</span>
+    </div>
+    <button class="btn tonal" id="pickDev"><span id="pickDevLabel">Scegli</span></button>
+  </section>
+
+  <!-- ============ FLASH ============ -->
+  <section id="panel-flash" class="page" role="tabpanel" aria-labelledby="tab-flash">
+    <div class="card" id="filesPanel">
+      <div class="card-head">
+        <h2>Firmware</h2>
+        <span class="supporting" id="fsum"></span>
+      </div>
       <p class="empty" id="empty">Un'immagine unica (<code>*.merged.bin</code>) oppure più file insieme: bootloader, partizioni e app. Chip e indirizzi vengono riconosciuti dal contenuto dei file.</p>
       <ul class="files" id="list"></ul>
       <ul class="issues" id="issues"></ul>
+      <label class="btn tonal" for="pick" id="pickBtn"><svg class="ic"><use href="#i-upload"/></svg>Scegli file .bin</label>
+      <input type="file" id="pick" multiple hidden>
     </div>
 
-    <div class="panel">
+    <div class="card">
       <h2>Opzioni</h2>
-      <label class="opt"><input type="checkbox" id="erase"><span><b>Cancella tutta la flash prima</b>Elimina anche NVS, Wi-Fi salvato e file system. Più lento.</span></label>
-      <label class="opt"><input type="checkbox" id="manual"><span><b>La scheda è già in modalità BOOT</b>Spunta se hai tenuto premuto BOOT mentre premevi RESET. Salta il reset automatico.</span></label>
-      <label class="opt"><input type="checkbox" id="thenMonitor" checked><span><b>Apri il monitor dopo il flash</b>Per vedere subito i log di avvio del nuovo firmware.</span></label>
-      <div class="sel">
-        <label for="baud">Velocità di scrittura</label>
-        <select id="baud">
+      <label class="li">
+        <span class="li-text"><b>Cancella tutta la flash</b><small>Elimina anche NVS, Wi-Fi salvato e file system. Più lento.</small></span>
+        <input type="checkbox" class="switch" id="erase">
+      </label>
+      <label class="li">
+        <span class="li-text"><b>Scheda già in modalità BOOT</b><small>Se hai tenuto premuto BOOT mentre premevi RESET. Salta il reset automatico.</small></span>
+        <input type="checkbox" class="switch" id="manual">
+      </label>
+      <label class="li">
+        <span class="li-text"><b>Apri il monitor dopo il flash</b><small>Per vedere subito i log di avvio del nuovo firmware.</small></span>
+        <input type="checkbox" class="switch" id="thenMonitor" checked>
+      </label>
+      <div class="li">
+        <span class="li-text"><b>Velocità di scrittura</b><small>Solo con convertitore USB-seriale (CP2102, CH340…). La USB nativa va sempre al massimo.</small></span>
+        <select class="select" id="baud" aria-label="Velocità di scrittura">
           <option value="115200">115200</option>
           <option value="230400">230400</option>
           <option value="460800" selected>460800</option>
           <option value="921600">921600</option>
         </select>
-        <span class="hint">Conta solo con un convertitore USB-seriale (CP2102, CH340…). La USB nativa Espressif va sempre al massimo.</span>
       </div>
     </div>
 
     <div class="action">
-      <button class="btn primary" id="go" disabled>Collega e flasha</button>
-      <div class="track" aria-hidden="true"><div id="bar"></div></div>
+      <button class="btn filled big" id="go" disabled><svg class="ic"><use href="#i-bolt"/></svg><span id="goLabel">Collega e flasha</span></button>
+      <div class="progress" aria-hidden="true"><div id="bar"></div></div>
       <p id="status" role="status" aria-live="polite">Scegli un file per iniziare.</p>
     </div>
 
-    <details class="log" id="logbox">
-      <summary>Log <span id="last"></span></summary>
+    <details class="card log" id="logbox">
+      <summary><svg class="ic"><use href="#i-terminal"/></svg><b>Log</b><span id="last"></span><svg class="ic chev"><use href="#i-expand"/></svg></summary>
       <pre id="log"></pre>
-      <div class="logbar"><button class="btn" id="copyLog">Copia log</button></div>
+      <div class="logbar"><button class="btn text" id="copyLog"><svg class="ic"><use href="#i-copy"/></svg><span class="lbl">Copia log</span></button></div>
     </details>
   </section>
 
-  <section id="panel-monitor" role="tabpanel" aria-labelledby="tab-monitor" hidden>
-    <div class="mbar">
-      <button class="btn primary-sm" id="monConnect">Collega</button>
-      <select id="monBaud" aria-label="Baud del monitor">
+  <!-- ============ MONITOR ============ -->
+  <section id="panel-monitor" class="page" role="tabpanel" aria-labelledby="tab-monitor" hidden>
+    <div class="mon-bar">
+      <button class="btn filled" id="monConnect"><svg class="ic"><use id="monConnectIcon" href="#i-link"/></svg><span id="monConnectLabel">Collega</span></button>
+      <select class="select" id="monBaud" aria-label="Baud del monitor">
         <option>9600</option><option>19200</option><option>38400</option><option>57600</option>
         <option>74880</option><option selected>115200</option><option>230400</option><option>460800</option>
         <option>921600</option><option>1500000</option><option>2000000</option>
       </select>
-      <button class="btn" id="monReset" disabled>Reset</button>
-      <button class="btn" id="monClear">Pulisci</button>
+      <button class="icon-btn" id="monReset" aria-label="Reset della scheda" title="Reset" disabled><svg class="ic"><use href="#i-restart"/></svg></button>
+      <button class="icon-btn" id="monClear" aria-label="Pulisci" title="Pulisci"><svg class="ic"><use href="#i-sweep"/></svg></button>
     </div>
     <p class="mstate" id="monState">Scollegato.</p>
     <div class="term" id="term" tabindex="0" role="log" aria-label="Uscita seriale"></div>
     <form class="send" id="sendForm" autocomplete="off">
-      <input id="sendText" placeholder="Comando da inviare" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="Comando da inviare" disabled>
-      <select id="eol" aria-label="Fine riga">
-        <option value="lf">LF</option><option value="crlf">CRLF</option><option value="cr">CR</option><option value="none">nessuno</option>
+      <div class="field">
+        <input id="sendText" placeholder=" " autocapitalize="off" spellcheck="false" enterkeyhint="send" disabled>
+        <label for="sendText">Comando da inviare</label>
+      </div>
+      <select class="select" id="eol" aria-label="Fine riga">
+        <option value="lf">LF</option><option value="crlf">CRLF</option><option value="cr">CR</option><option value="none">—</option>
       </select>
-      <button class="btn" type="submit" id="sendBtn" disabled>Invia</button>
+      <button class="icon-btn filled" type="submit" id="sendBtn" aria-label="Invia" disabled><svg class="ic"><use href="#i-send"/></svg></button>
     </form>
-    <div class="mopts">
-      <label class="chk"><input type="checkbox" id="monTs"> Orario</label>
-      <label class="chk"><input type="checkbox" id="monScroll" checked> Scorri</label>
-      <button class="btn" id="monCopy">Copia</button>
-      <button class="btn" id="monSave">Salva .txt</button>
+    <div class="chips">
+      <label class="chip toggle"><input type="checkbox" class="vh" id="monTs"><svg class="ic on"><use href="#i-check"/></svg><svg class="ic off"><use href="#i-schedule"/></svg>Orario</label>
+      <label class="chip toggle"><input type="checkbox" class="vh" id="monScroll" checked><svg class="ic on"><use href="#i-check"/></svg><svg class="ic off"><use href="#i-bottom"/></svg>Scorri</label>
+      <button class="chip" id="monCopy"><svg class="ic"><use href="#i-copy"/></svg><span class="lbl">Copia</span></button>
+      <button class="chip" id="monSave"><svg class="ic"><use href="#i-download"/></svg><span class="lbl">Salva .txt</span></button>
     </div>
   </section>
 
-  <details class="panel more">
-    <summary>Collegamento</summary>
-    <div class="sel">
-      <label for="api">Metodo</label>
-      <select id="api">
-        <option value="auto">Automatico</option>
-        <option value="serial">Web Serial (computer, Android 17+)</option>
-        <option value="webusb">WebUSB (Android fino a 16)</option>
-      </select>
+  <!-- ============ ALTRO ============ -->
+  <section id="panel-more" class="page" role="tabpanel" aria-labelledby="tab-more" hidden>
+    <div class="card">
+      <h2>Collegamento</h2>
+      <div class="li">
+        <span class="li-text"><b>Metodo</b><small>Automatico: Web Serial su computer e Android 17+, WebUSB su Android fino al 16.</small></span>
+        <select class="select" id="api" aria-label="Metodo di collegamento">
+          <option value="auto">Automatico</option>
+          <option value="serial">Web Serial</option>
+          <option value="webusb">WebUSB</option>
+        </select>
+      </div>
+      <label class="li">
+        <span class="li-text"><b>Mostra tutti i dispositivi</b><small>Se la scheda non compare nell'elenco di Chrome.</small></span>
+        <input type="checkbox" class="switch" id="showAll">
+      </label>
     </div>
-    <label class="opt"><input type="checkbox" id="showAll"><span><b>Mostra tutti i dispositivi</b>Se la tua scheda non compare nell'elenco.</span></label>
-  </details>
 
-  <details class="panel more">
-    <summary>Aiuto</summary>
-    <div class="help">
-      <h3>Come si usa</h3>
+    <details class="card fold" open>
+      <summary><svg class="ic"><use href="#i-help"/></svg><b>Come si usa</b><svg class="ic chev"><use href="#i-expand"/></svg></summary>
       <ol>
-        <li>Collega la scheda al telefono con un cavo USB-C che porti i dati (con un adattatore OTG se serve).</li>
-        <li>Scegli i file <code>.bin</code>: chip e indirizzi vengono proposti in automatico.</li>
-        <li>Tocca <b>Collega e flasha</b> e consenti l'accesso a Chrome. Prima di scrivere controllo che il firmware sia per il chip collegato.</li>
-        <li>Alla fine la scheda riparte e si apre il monitor.</li>
+        <li>Collega la scheda con un cavo USB che porti i dati (sul telefono USB-C ↔ USB-C, o adattatore OTG).</li>
+        <li>In <b>Flash</b> scegli i file <code>.bin</code>: chip e indirizzi vengono proposti in automatico.</li>
+        <li>Tocca <b>Collega e flasha</b> e consenti l'accesso. Prima di scrivere controllo che il firmware sia per il chip collegato.</li>
+        <li>Alla fine la scheda riparte e si apre il <b>Monitor</b>.</li>
       </ol>
-      <h3>Se non si collega</h3>
+    </details>
+
+    <details class="card fold">
+      <summary><svg class="ic"><use href="#i-warning"/></svg><b>Se non si collega</b><svg class="ic chev"><use href="#i-expand"/></svg></summary>
       <ul>
-        <li>Tieni premuto <b>BOOT</b>, premi e rilascia <b>RESET</b>, rilascia BOOT. Spunta «La scheda è già in modalità BOOT» e riprova.</li>
+        <li>Tieni premuto <b>BOOT</b>, premi e rilascia <b>RESET</b>, rilascia BOOT. Attiva «Scheda già in modalità BOOT» e riprova.</li>
         <li>ESP32-S2, ed S3 con firmware TinyUSB: in BOOT la scheda ricompare come un nuovo dispositivo. Tocca «Cambia» e sceglila.</li>
         <li>Se il firmware usa i pin USB (GPIO18/19 su C3) come I/O, il reset automatico non funziona: usa BOOT.</li>
-        <li>Prova l'altro metodo in «Collegamento», un altro cavo, oppure «Mostra tutti i dispositivi».</li>
+        <li>Prova l'altro metodo qui sopra, un altro cavo, oppure «Mostra tutti i dispositivi».</li>
       </ul>
-      <h3>Dove va il bootloader</h3>
+    </details>
+
+    <details class="card fold">
+      <summary><svg class="ic"><use href="#i-memory"/></svg><b>Indirizzi</b><svg class="ic chev"><use href="#i-expand"/></svg></summary>
       <dl class="addr">
-        <dt>0x0</dt><dd>ESP32-C2, C3, C6, C61, H2, S3, ESP8266</dd>
-        <dt>0x1000</dt><dd>ESP32, ESP32-S2</dd>
-        <dt>0x2000</dt><dd>ESP32-C5, ESP32-P4</dd>
+        <dt>0x0</dt><dd>Bootloader di C2, C3, C6, C61, H2, S3, ESP8266 · immagine unica di ogni chip</dd>
+        <dt>0x1000</dt><dd>Bootloader di ESP32 ed ESP32-S2</dd>
+        <dt>0x2000</dt><dd>Bootloader di ESP32-C5 ed ESP32-P4</dd>
+        <dt>0x8000</dt><dd>Tabella partizioni</dd>
+        <dt>0xE000</dt><dd><code>boot_app0.bin</code> (Arduino / PlatformIO)</dd>
+        <dt>0x10000</dt><dd>App</dd>
       </dl>
-      <p>Poi, per tutti: partizioni a <code>0x8000</code>, <code>boot_app0.bin</code> a <code>0xE000</code>, app a <code>0x10000</code>. Un'immagine unica va sempre a <code>0x0</code>.</p>
-      <h3>Collegamenti USB</h3>
+    </details>
+
+    <details class="card fold">
+      <summary><svg class="ic"><use href="#i-board"/></svg><b>Collegamenti USB</b><svg class="ic chev"><use href="#i-expand"/></svg></summary>
       <dl class="addr">
         <dt>USB nativa</dt><dd>C3, C5, C6, C61, H2, P4, S3 (porta «USB»), S2: sempre</dd>
         <dt>CH9102, CH343</dt><dd>sempre (seriale USB standard)</dd>
-        <dt>CP2102, CH340</dt><dd>sì, con i driver inclusi in WebUSB, o con Web Serial se il sistema li supporta</dd>
+        <dt>CP2102, CH340</dt><dd>con i driver inclusi in WebUSB, o con Web Serial se il sistema li supporta</dd>
         <dt>FTDI</dt><dd>solo con Web Serial (computer)</dd>
       </dl>
+    </details>
+
+    <div class="card about">
+      <h2>Informazioni</h2>
+      <p>Open source su <a href="https://github.com/MrYozai/esp-web-flasher">GitHub</a>, licenza MIT. Usa <a href="https://github.com/espressif/esptool-js">esptool-js</a> (Espressif) e <a href="https://github.com/google/web-serial-polyfill">web-serial-polyfill</a> (Google).</p>
+      <p>I file <code>.bin</code> restano sul dispositivo: nessun dato viene inviato a server. Dopo il primo avvio funziona anche offline.</p>
     </div>
-  </details>
+  </section>
 </main>
 
-<footer><div class="wrap">Open source su <a href="https://github.com/MrYozai/esp-web-flasher">GitHub</a> · usa <a href="https://github.com/espressif/esptool-js">esptool-js</a> (Espressif) e <a href="https://github.com/google/web-serial-polyfill">web-serial-polyfill</a> (Google). I file .bin restano sul dispositivo: nessun dato viene inviato a server.</div></footer>
-<p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+<nav class="navbar" role="tablist" aria-label="Sezioni">
+  <button class="nav-item" role="tab" id="tab-flash" aria-controls="panel-flash" aria-selected="true">
+    <span class="nav-ind"><svg class="ic"><use href="#i-bolt"/></svg></span><span class="nav-lbl">Flash</span>
+  </button>
+  <button class="nav-item" role="tab" id="tab-monitor" aria-controls="panel-monitor" aria-selected="false">
+    <span class="nav-ind"><svg class="ic"><use href="#i-terminal"/></svg><span class="badge" id="monDot" hidden></span></span><span class="nav-lbl">Monitor</span>
+  </button>
+  <button class="nav-item" role="tab" id="tab-more" aria-controls="panel-more" aria-selected="false">
+    <span class="nav-ind"><svg class="ic"><use href="#i-tune"/></svg></span><span class="nav-lbl">Altro</span>
+  </button>
+</nav>
+
+<p class="snackbar" id="toast" role="status" aria-live="polite" hidden></p>
 </body>
 </html>

@@ -8,6 +8,7 @@ import { Monitor } from './monitor.js';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 class UserMsg extends Error {}
+const icon = (name, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 // ---------- settings remembered on this device ----------
 const store = {
@@ -54,7 +55,7 @@ function showSupport() {
   else if (!libsOk(api)) { text = 'Librerie non caricate: controlla la connessione'; cls = 'err'; }
   else { text = 'Pronto · ' + apiName(api); cls = 'ok'; }
   el.textContent = text;
-  el.className = 'pill ' + cls;
+  el.className = 'status-line ' + cls;
 }
 const libsOk = (api) => !!libs.esptool && (api !== 'webusb' || !!libs.polyfill);
 libsReady.then(() => {
@@ -66,8 +67,9 @@ $('api').addEventListener('change', () => { conn = null; showDevice(); showSuppo
 showSupport();
 
 // ---------- tabs ----------
+const TABS = ['flash', 'monitor', 'more'];
 function showTab(name) {
-  for (const t of ['flash', 'monitor']) {
+  for (const t of TABS) {
     $('tab-' + t).setAttribute('aria-selected', String(t === name));
     $('panel-' + t).hidden = t !== name;
   }
@@ -75,13 +77,14 @@ function showTab(name) {
 }
 $('tab-flash').addEventListener('click', () => showTab('flash'));
 $('tab-monitor').addEventListener('click', () => showTab('monitor'));
-showTab(store.get('tab', 'flash') === 'monitor' ? 'monitor' : 'flash');
+$('tab-more').addEventListener('click', () => showTab('more'));
+showTab(TABS.includes(store.get('tab', 'flash')) ? store.get('tab', 'flash') : 'flash');
 
 // ---------- device ----------
 function showDevice() {
-  $('devName').textContent = conn ? conn.name : 'Nessuno';
-  $('devMeta').textContent = conn ? conn.meta + (chipDesc ? ' · ' + chipDesc : '') : 'collega la scheda';
-  $('pickDev').textContent = conn ? 'Cambia' : 'Scegli';
+  $('devName').textContent = conn ? conn.name : 'Nessun dispositivo';
+  $('devMeta').textContent = conn ? conn.meta + (chipDesc ? ' · ' + chipDesc : '') : 'collega la scheda e tocca «Scegli»';
+  $('pickDevLabel').textContent = conn ? 'Cambia' : 'Scegli';
 }
 
 // Opens the browser's device chooser. Call it straight from a tap, before any other await.
@@ -124,9 +127,10 @@ const terminal = { clean() { logEl.textContent = ''; $('last').textContent = '';
 function status(text, kind = '') { const el = $('status'); el.textContent = text; el.className = kind; }
 function bar(p, done = false) { const b = $('bar'); b.style.width = Math.max(0, Math.min(1, p)) * 100 + '%'; b.classList.toggle('done', done); }
 async function copy(text, btn) {
-  const label = btn.textContent;
-  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copiato'; } catch { btn.textContent = 'Non riuscito'; }
-  setTimeout(() => { btn.textContent = label; }, 1500);
+  const el = btn.querySelector('.lbl') ?? btn;
+  const label = el.textContent;
+  try { await navigator.clipboard.writeText(text); el.textContent = 'Copiato'; } catch { el.textContent = 'Non riuscito'; }
+  setTimeout(() => { el.textContent = label; }, 1500);
 }
 $('copyLog').addEventListener('click', () => copy(logEl.textContent, $('copyLog')));
 
@@ -146,16 +150,21 @@ async function addFiles(list) {
 
 function render() {
   $('list').innerHTML = files.map((f) => {
-    const chip = f.chip ? ` · <span class="chip${f.chip.unknown ? ' bad' : ''}">${esc(f.chip.name)}</span>` : '';
-    const presets = PRESETS.map((a) => `<button type="button" data-set="${f.id}" data-addr="${a}" aria-pressed="${a === f.offset}">${hex(a)}</button>`).join('');
+    const bad = !!f.chip?.unknown;
+    const chip = f.chip ? `<span class="tag${bad ? ' bad' : ''}">${esc(f.chip.name)}</span>` : '';
+    const presets = PRESETS.map((a) => `<button type="button" data-set="${f.id}" data-addr="${a}" aria-pressed="${a === f.offset}">${icon('check')}${hex(a)}</button>`).join('');
     return `<li class="file">
-      <div><strong class="fname">${esc(f.name)}</strong><span class="fmeta">${size(f.data.length)} · ${esc(KIND_LABEL[f.kind])}${chip}</span></div>
-      <button type="button" class="x" data-del="${f.id}" aria-label="Rimuovi ${esc(f.name)}">✕</button>
-      <div class="off"><label for="off-${f.id}">Indirizzo</label><input id="off-${f.id}" data-id="${f.id}" value="${hex(f.offset)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-      <div class="presets">${presets}</div>
+      <span class="avatar${bad ? ' bad' : ''}">${icon('memory')}</span>
+      <div><strong class="fname">${esc(f.name)}</strong><span class="fmeta">${size(f.data.length)} · ${esc(KIND_LABEL[f.kind])} ${chip}</span></div>
+      <button type="button" class="icon-btn x" data-del="${f.id}" aria-label="Rimuovi ${esc(f.name)}" title="Rimuovi">${icon('delete')}</button>
+      <div class="file-addr">
+        <div class="field"><input id="off-${f.id}" data-id="${f.id}" value="${hex(f.offset)}" placeholder=" " autocomplete="off" autocapitalize="off" spellcheck="false"><label for="off-${f.id}">Indirizzo</label></div>
+        <div class="seg" role="group" aria-label="Indirizzi comuni">${presets}</div>
+      </div>
     </li>`;
   }).join('');
   $('empty').hidden = files.length > 0;
+  $('pickBtn').lastChild.textContent = files.length ? 'Aggiungi file' : 'Scegli file .bin';
   const total = files.reduce((s, f) => s + f.data.length, 0);
   const chips = [...new Set(files.filter((f) => f.chip).map((f) => f.chip.name))];
   $('fsum').textContent = files.length ? [`${files.length} file`, size(total), ...chips].join(' · ') : '';
@@ -169,7 +178,7 @@ function check() {
     $('off-' + f.id)?.classList.toggle('invalid', !valid);
     for (const b of document.querySelectorAll(`[data-set="${f.id}"]`)) b.setAttribute('aria-pressed', String(Number(b.dataset.addr) === f.offset));
   }
-  $('issues').innerHTML = msgs.map((m) => `<li class="${m.level}">${esc(m.text)}</li>`).join('');
+  $('issues').innerHTML = msgs.map((m) => `<li class="${m.level}">${icon(m.level === 'err' ? 'error' : 'warning')}<span>${esc(m.text)}</span></li>`).join('');
   $('go').disabled = busy || !files.length || block;
   return { block };
 }
@@ -201,7 +210,7 @@ function setBusy(on) {
   $('pick').disabled = on;
   $('pickBtn').setAttribute('aria-disabled', String(on));
   for (const el of document.querySelectorAll('#list input, #list button, #erase, #manual, #baud, #api, #showAll, #pickDev, #monConnect')) el.disabled = on;
-  $('go').textContent = on ? 'Flash in corso…' : 'Collega e flasha';
+  $('goLabel').textContent = on ? 'Flash in corso…' : 'Collega e flasha';
   check();
   keepAwake();
 }
@@ -281,8 +290,10 @@ term.classList.toggle('show-ts', monitor.timestamps);
 function setMonState(text, kind = '') { const el = $('monState'); el.textContent = text; el.className = 'mstate ' + kind; }
 function onMonState(state, _detail, c) {
   const on = state === 'on';
-  $('monConnect').textContent = state === 'off' ? 'Collega' : 'Scollega';
-  $('monConnect').classList.toggle('primary-sm', state === 'off');
+  $('monConnectLabel').textContent = state === 'off' ? 'Collega' : 'Scollega';
+  $('monConnectIcon').setAttribute('href', state === 'off' ? '#i-link' : '#i-unlink');
+  $('monConnect').classList.toggle('filled', state === 'off');
+  $('monConnect').classList.toggle('tonal', state !== 'off');
   $('monReset').disabled = !on;
   $('sendText').disabled = !on;
   $('sendBtn').disabled = !on;
@@ -336,6 +347,22 @@ $('sendForm').addEventListener('submit', async (e) => {
     toast('Invio non riuscito: ' + (err?.message ?? err));
   }
 });
+
+// ---------- Material touches: ripple, app bar on scroll ----------
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.btn, .icon-btn, .chip, .seg button, .nav-ind, details.card > summary');
+  if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true' || reduceMotion.matches) return;
+  const r = el.getBoundingClientRect();
+  const d = Math.hypot(r.width, r.height) * 2;
+  const dot = document.createElement('span');
+  dot.className = 'ripple';
+  dot.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  el.append(dot);
+  dot.addEventListener('animationend', () => dot.remove());
+});
+const appbar = document.querySelector('.appbar');
+addEventListener('scroll', () => appbar.classList.toggle('scrolled', scrollY > 4), { passive: true });
 
 // ---------- offline / install ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

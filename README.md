@@ -5,9 +5,9 @@
 ### 👉 [Apri l'app: mryozai.github.io/esp-web-flasher](https://mryozai.github.io/esp-web-flasher/)
 
 <p>
-  <img src="docs/screenshot-flash.png" alt="Scheda Flash: immagine unica per ESP32-C3 riconosciuta e scritta a 0x0" width="300">
+  <img src="docs/screenshot-flash.png" alt="Sezione Flash: immagine unica per ESP32-C3 riconosciuta, indirizzo 0x0, opzioni con switch" width="300">
   &nbsp;
-  <img src="docs/screenshot-monitor.png" alt="Scheda Monitor: log ESP-IDF a colori di un ESP32-C3" width="300">
+  <img src="docs/screenshot-monitor.png" alt="Sezione Monitor: log ESP-IDF a colori di un ESP32-C3" width="300">
 </p>
 
 <sub>Schermate con dati di esempio.</sub>
@@ -32,8 +32,8 @@
 - Copia o salva il log in `.txt`.
 
 **App**
-- Si installa sulla schermata Home da Chrome e **funziona offline** dopo il primo avvio.
-- Tema chiaro e scuro, pensata prima di tutto per il telefono.
+- Interfaccia **Material Design 3**: barra di navigazione in basso (laterale sugli schermi larghi), switch, chip, ripple, tema chiaro e scuro automatico.
+- Si installa sulla schermata Home da Chrome e **funziona offline** dopo il primo avvio. Icone incluse nella pagina, nessuna dipendenza esterna per l'interfaccia.
 - Tiene lo schermo acceso durante il flash e il monitor.
 - **Nessun dato lascia il dispositivo**: i `.bin` vengono letti in locale, non c'è un server.
 
@@ -49,7 +49,7 @@
 | Firefox, Safari, iPhone e iPad | ❌ al momento senza accesso alla USB dal browser |
 | Browser interni di altre app (Telegram, Instagram…) | ❌ apri il link in Chrome |
 
-La pagina sceglie il metodo da sola. Si può forzare in **Collegamento**.
+La pagina sceglie il metodo da sola. Si può forzare in **Altro → Collegamento**.
 
 ### Chip
 
@@ -73,7 +73,7 @@ ESP32 · ESP32-S2 · ESP32-S3 · ESP32-C2 · ESP32-C3 · ESP32-C5 · ESP32-C6 ·
 3. Tocca **Collega e flasha**, scegli la scheda dall'elenco e consenti l'accesso.
 4. Al termine la scheda riparte e si apre il monitor.
 
-Per il solo monitor: scheda **Monitor** → **Collega**.
+Per il solo monitor: sezione **Monitor** → **Collega**. Metodo di collegamento, aiuto e indirizzi sono nella sezione **Altro**.
 
 ### Quali file caricare
 
@@ -100,11 +100,11 @@ Gli indirizzi sono proposti in automatico: di solito non serve toccarli.
 
 | Problema | Soluzione |
 |---|---|
-| «La scheda non risponde» | Tieni premuto **BOOT**, premi e rilascia **RESET**, rilascia BOOT. Spunta *La scheda è già in modalità BOOT* e riprova. |
-| La scheda non compare nell'elenco | Prova un altro cavo (molti cavi portano solo la corrente). Attiva *Mostra tutti i dispositivi* in **Collegamento**. |
+| «La scheda non risponde» | Tieni premuto **BOOT**, premi e rilascia **RESET**, rilascia BOOT. Attiva *Scheda già in modalità BOOT* e riprova. |
+| La scheda non compare nell'elenco | Prova un altro cavo (molti cavi portano solo la corrente). Attiva *Mostra tutti i dispositivi* in **Altro**. |
 | ESP32-S2 o S3 con TinyUSB | In BOOT la scheda ricompare come un dispositivo nuovo: tocca **Cambia** e sceglila di nuovo. |
 | Reset automatico che non funziona | Succede se il firmware usa i pin USB (GPIO18/19 sul C3) come I/O, o se la scheda non ha il circuito di reset: usa BOOT. |
-| Su Android 17 non vede la scheda | Prova **Collegamento → WebUSB**. |
+| Su Android 17 non vede la scheda | Prova **Altro → Metodo → WebUSB**. |
 | «Browser senza accesso USB» | Apri il link in Chrome, non nel browser interno di un'altra app. |
 | Verifica MD5 fallita | Riprova con *Cancella tutta la flash prima*. Se ricapita, prova un cavo più corto o una porta diversa. |
 
@@ -127,7 +127,7 @@ python3 -m http.server 8000
 
 ```
 index.html              pagina
-css/style.css           stile, tema chiaro e scuro
+css/style.css           stile Material Design 3, tema chiaro e scuro
 js/app.js               interfaccia: dispositivo, file, flash, monitor
 js/chips.js             tabella dei chip, analisi dei .bin, controlli sugli indirizzi
 js/ports.js             scelta della porta, WebUSB o Web Serial, riconnessione
