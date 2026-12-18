@@ -82,6 +82,30 @@ export async function requestPort(api, { all = false } = {}) {
   return describe(wrapUsb(device), 'webusb', device);
 }
 
+// Boards the user already allowed, currently plugged in (no tap needed).
+export async function grantedBoards(api) {
+  const known = (vid) => vid in VENDORS;
+  if (api === 'serial') {
+    const ports = await navigator.serial.getPorts();
+    return ports.filter((p) => p.connected !== false && known(p.getInfo().usbVendorId)).map((p) => describe(p, 'serial'));
+  }
+  const devices = await navigator.usb.getDevices();
+  return devices.filter((d) => known(d.vendorId)).map((d) => describe(wrapUsb(d), 'webusb', d));
+}
+
+// A connect event's device or port, as a connection, if it is a board we handle.
+export function connFromEvent(api, e) {
+  if (api === 'serial') {
+    const p = e.target instanceof EventTarget && e.target.getInfo ? e.target : e.port ?? e.target;
+    const vid = p?.getInfo?.().usbVendorId;
+    return vid in VENDORS ? describe(p, 'serial') : null;
+  }
+  const d = e.device;
+  return d && d.vendorId in VENDORS ? describe(wrapUsb(d), 'webusb', d) : null;
+}
+
+export const sameBoard = (a, b) => !!a && !!b && a.vid === b.vid && a.pid === b.pid && (!a.serialNumber || !b.serialNumber || a.serialNumber === b.serialNumber);
+
 // Finds the same board again without a tap, e.g. after a reset re-enumerated it.
 export async function findAgain(conn) {
   if (!conn) return null;

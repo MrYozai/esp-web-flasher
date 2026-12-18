@@ -5,9 +5,9 @@
 ### 👉 [Apri l'app: mryozai.github.io/esp-web-flasher](https://mryozai.github.io/esp-web-flasher/)
 
 <p>
-  <img src="docs/screenshot-flash.png" alt="Sezione Flash: immagine unica per ESP32-C3 riconosciuta, indirizzo 0x0, opzioni con switch" width="300">
+  <img src="docs/screenshot-flash.png" alt="Scheda riconosciuta da sola: XIAO ESP32-C3 con chip, flash, cristallo e MAC; firmware compatibile pronto da flashare" width="300">
   &nbsp;
-  <img src="docs/screenshot-monitor.png" alt="Sezione Monitor: log ESP-IDF a colori di un ESP32-C3" width="300">
+  <img src="docs/screenshot-monitor.png" alt="Monitor con grafico live di temperatura e umidità stampate dalla scheda" width="300">
 </p>
 
 <sub>Schermate con dati di esempio.</sub>
@@ -16,25 +16,30 @@
 
 ## Funzioni
 
+**Riconoscimento automatico**
+- **Plug and play**: dopo il primo permesso, appena colleghi la scheda la app la trova e la legge da sola, senza toccare nulla.
+- Legge dal bootloader **chip, revisione, funzioni (Wi-Fi, BLE…), cristallo, MAC e dimensione della flash**, e propone il modello probabile (es. «Seeed XIAO ESP32-C3, C3 SuperMini o simili»).
+- **Velocità di scrittura automatica** in base al convertitore USB della scheda (921600 per CP2102/CH9102, 460800 per CH340, nessuna per la USB nativa).
+- **Velocità del monitor automatica**: ascolta a ogni baud e sceglie quello in cui il testo è leggibile; se la scheda tace, la riavvia e riprova saltando il banner della ROM.
+
 **Flash**
 - Un'immagine unica (`*.merged.bin`) oppure più file insieme: bootloader, partizioni, `boot_app0`, app.
 - Legge dal contenuto di ogni file il **chip di destinazione** e propone gli **indirizzi giusti**, bootloader compreso (`0x0`, `0x1000` o `0x2000` a seconda del chip).
-- Blocca prima di iniziare indirizzi non allineati, file che si sovrappongono e file compilati per chip diversi.
-- Dopo la connessione legge il chip vero: se il firmware è per un altro chip **non scrive nulla**.
-- Reset automatico in modalità download, oppure modalità BOOT manuale. Scrittura compressa, verifica MD5 e riavvio finale.
-- Opzione per cancellare tutta la flash. Velocità regolabile per le schede con convertitore USB-seriale.
+- Blocca prima di iniziare: indirizzi non allineati, file sovrapposti, file per un chip diverso da quello collegato, firmware più grande della flash della scheda.
+- Fasi visibili (connessione, cancellazione, scrittura, verifica MD5, riavvio) con percentuale, velocità e tempo rimanente.
+- **Ultimo firmware salvato** nel browser: si riflasha con un tocco, comodo mentre sviluppi.
 
-**Monitor seriale**
-- Da 9600 a 2.000.000 baud, colori dei log ESP-IDF, orario per riga.
-- Invio di comandi con fine riga LF, CRLF, CR o nessuno. Pulsante di reset.
-- **Riconnessione automatica** quando la scheda si resetta, va in deep sleep o il cavo viene staccato e riattaccato.
-- Si apre da solo dopo il flash, per vedere subito il boot del nuovo firmware.
-- Copia o salva il log in `.txt`.
+**Monitor seriale smart**
+- Colori dei log ESP-IDF, contatori e **filtri per errori e avvisi** (formati ESP-IDF e Arduino).
+- **Rilevamento crash**: Guru Meditation, abort, watchdog, brownout, stack overflow, eccezioni ESP8266, con avviso in evidenza.
+- **Motivo dell'ultimo riavvio** in chiaro (accensione, watchdog, deep sleep, brownout…).
+- **Grafico live** dei numeri stampati dalla scheda (`temp=23.4`, `Z: 512`, oppure `12 34 56` come il Serial Plotter di Arduino).
+- Avviso se il testo diventa illeggibile (baud sbagliato) con pulsante per rilevarlo di nuovo.
+- Riconnessione automatica dopo reset, deep sleep o cavo staccato; invio comandi; orario per riga; copia e salvataggio in `.txt`.
 
 **App**
-- Interfaccia **Material Design 3**: barra di navigazione in basso (laterale sugli schermi larghi), switch, chip, ripple, tema chiaro e scuro automatico.
-- Si installa sulla schermata Home da Chrome e **funziona offline** dopo il primo avvio. Icone incluse nella pagina, nessuna dipendenza esterna per l'interfaccia.
-- Tiene lo schermo acceso durante il flash e il monitor.
+- Interfaccia scura in stile HUD: chip animato che mostra scansione, collegamento e avanzamento del flash, pannelli in vetro, luci al neon. Ergonomia Material Design 3 (barra in basso, switch, ripple).
+- Si installa sulla schermata Home da Chrome e **funziona offline** dopo il primo avvio. Vibrazione su riconoscimento, fine flash ed errori.
 - **Nessun dato lascia il dispositivo**: i `.bin` vengono letti in locale, non c'è un server.
 
 ## Compatibilità
@@ -96,6 +101,16 @@ Per il solo monitor: sezione **Monitor** → **Collega**. Metodo di collegamento
 
 Gli indirizzi sono proposti in automatico: di solito non serve toccarli.
 
+### Grafico
+
+Il monitor riconosce i numeri nelle righe che la scheda stampa e li mostra nella vista **Grafico**, una serie per nome:
+
+```cpp
+Serial.printf("temp=%.1f hum=%d\n", t, h);   // due serie: temp e hum
+Serial.println(String(a) + " " + b);            // stile Serial Plotter: v1 e v2
+ESP_LOGI(TAG, "Z: %.1f", impedenza);           // anche dentro i log ESP-IDF
+```
+
 ## Risoluzione dei problemi
 
 | Problema | Soluzione |
@@ -127,13 +142,17 @@ python3 -m http.server 8000
 
 ```
 index.html              pagina
-css/style.css           stile Material Design 3, tema chiaro e scuro
+css/style.css           stile HUD scuro (vetro, neon) con ergonomia Material 3
 js/app.js               interfaccia: dispositivo, file, flash, monitor
 js/chips.js             tabella dei chip, analisi dei .bin, controlli sugli indirizzi
 js/ports.js             scelta della porta, WebUSB o Web Serial, riconnessione
 js/drivers/cp210x.js    driver WebUSB per Silicon Labs CP210x
 js/flasher.js           flash con esptool-js
-js/monitor.js           monitor seriale
+js/monitor.js           monitor seriale e rilevamento automatico del baud
+js/detect.js            lettura della scheda dal bootloader, ipotesi sul modello, velocità automatica
+js/logparse.js          livelli di log, crash, motivi di riavvio, numeri da graficare
+js/plot.js              grafico live su canvas
+js/history.js           ultimo firmware in IndexedDB
 js/libs.js              librerie caricate da jsDelivr (versioni fissate)
 sw.js                   cache per l'uso offline
 manifest.webmanifest    installazione come app
@@ -162,4 +181,4 @@ Codice di questo progetto rilasciato con licenza [MIT](LICENSE).
 
 ### In English
 
-**ESP Web Flasher** flashes `.bin` firmware and provides a serial monitor for ESP32-family chips and ESP8266, straight from Chrome on Android or desktop, over USB. It detects the target chip from the image headers, proposes the right offsets, refuses to flash an image built for a different chip, and includes WebUSB drivers (CDC, CP210x, CH34x) for Android versions without Web Serial. Installable as a PWA, works offline, nothing leaves your device. **[Open the app →](https://mryozai.github.io/esp-web-flasher/)**
+**ESP Web Flasher** flashes `.bin` firmware and provides a smart serial monitor for ESP32-family chips and ESP8266, straight from Chrome on Android or desktop, over USB. It recognises the board on plug-in (chip, revision, flash size, MAC), picks flashing and monitor baud rates by itself, checks images against the connected chip and flash size, highlights crashes and log levels, plots printed values live, and includes WebUSB drivers (CDC, CP210x, CH34x) for Android versions without Web Serial. Installable as a PWA, works offline, nothing leaves your device. **[Open the app →](https://mryozai.github.io/esp-web-flasher/)**

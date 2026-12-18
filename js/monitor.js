@@ -1,8 +1,10 @@
-// Serial monitor: reads the port, renders lines with ESP-IDF ANSI colours, reconnects by itself
-// when the board resets, re-enumerates or wakes from deep sleep.
+// Serial monitor: reads the port, renders lines with ESP-IDF ANSI colours, finds the baud rate by itself
+// and reconnects when the board resets, re-enumerates or wakes from deep sleep.
 import { waitForPort } from './ports.js';
+import { textScore } from './logparse.js';
 
 const MAX_LINES = 5000;
+const BAUDS = [115200, 74880, 9600, 57600, 230400, 460800, 921600, 19200, 38400, 1500000, 2000000];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pad = (n, w = 2) => String(n).padStart(w, '0');
 const clock = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
@@ -10,38 +12,76 @@ const clock = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}:$
 const CTRL = /[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]/g;
 const ANSI = /\x1b\[([0-9;]*)([A-Za-z])/g;
 
+// Reads whatever arrives for `ms` milliseconds. `after` drops bytes received before that many ms.
+async function listen(port, ms, after = 0) {
+  const reader = port.readable.getReader();
+  const chunks = [];
+  const t0 = performance.now();
+  const timer = setTimeout(() => reader.cancel().catch(() => {}), ms);
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value?.length && performance.now() - t0 >= after) chunks.push(value);
+    }
+  } catch { /* cancelled or lost */ } finally {
+    clearTimeout(timer);
+    try { reader.releaseLock(); } catch { /* ignore */ }
+  }
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out;
+}
+
+async function pulseReset(port) {
+  await port.setSignals({ dataTerminalReady: false, requestToSend: true });
+  await sleep(100);
+  await port.setSignals({ requestToSend: false });
+}
+
 export class Monitor {
-  constructor({ out, onState }) {
+  constructor({ out, onState, onLine, onBaud }) {
     this.out = out;
     this.onState = onState;
+    this.onLine = onLine;
+    this.onBaud = onBaud;
     this.conn = null;
     this.baud = 115200;
+    this.auto = false;
     this.want = false;
     this.reopen = false;
     this.reader = null;
     this.loop = null;
     this.state = 'off';
-    this.timestamps = false;
     this.autoscroll = true;
     this.fg = '';
     this.bold = false;
     this.line = null;
+    this.cur = '';
     this.pending = '';
     this.queued = false;
     this.dec = new TextDecoder();
+    this.good = 0;
+    this.total = 0;
   }
 
   get running() { return this.want; }
+  // Share of recent bytes that look like text (1 = clean).
+  get quality() { return this.total > 0 ? this.good / this.total : 1; }
+  get sampled() { return this.total; }
 
   setState(state, detail = '') {
     this.state = state;
     this.onState?.(state, detail, this.conn);
   }
 
+  // baud: a number, or 'auto' to find it.
   async start(conn, baud) {
     if (this.want) await this.stop();
     this.conn = conn;
-    this.baud = baud;
+    this.auto = baud === 'auto';
+    this.baud = this.auto ? 115200 : baud;
     this.want = true;
     this.loop = this.run();
   }
@@ -54,15 +94,57 @@ export class Monitor {
   }
 
   async setBaud(baud) {
-    this.baud = baud;
+    this.auto = baud === 'auto';
+    if (!this.auto) this.baud = baud;
     if (!this.want) return;
     this.reopen = true;
+    this.redetect = this.auto;
     try { await this.reader?.cancel(); } catch { /* ignore */ }
+  }
+
+  // Finds the baud rate: first listens at each speed, then, if the board is silent, resets it and listens again.
+  async detectBaud() {
+    const port = this.conn.port;
+    if (this.conn.nativeUsb) return { baud: 115200, native: true };
+    let best = null;
+    const tryAt = async (baud, reset) => {
+      this.setState('baud', String(baud));
+      await port.open({ baudRate: baud });
+      try {
+        try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch { /* optional */ }
+        if (reset) { try { await pulseReset(port); } catch { /* no reset line */ } }
+        // After a reset, skip the ROM banner (printed at 115200 or 74880 whatever the app uses).
+        const bytes = await listen(port, reset ? 1800 : 650, reset ? 350 : 0);
+        const s = textScore(bytes);
+        if (!best || s.n >= 8 && s.value > best.value) best = { baud, ...s };
+        return s.n >= 24 && s.value >= 0.95 && s.letters >= 6;
+      } finally {
+        try { await port.close(); } catch { /* ignore */ }
+      }
+    };
+    for (const b of BAUDS) { if (!this.want) return null; if (await tryAt(b, false)) return { baud: b }; }
+    const silent = !best || best.n < 8;
+    if (silent) {
+      for (const b of BAUDS) { if (!this.want) return null; if (await tryAt(b, true)) return { baud: b, reset: true }; }
+    }
+    if (best && best.n >= 8 && best.value >= 0.8) return { baud: best.baud, unsure: true };
+    return { baud: 115200, silent: true };
   }
 
   async run() {
     let failures = 0, wasLost = false;
+    this.redetect = this.auto;
     while (this.want) {
+      if (this.redetect) {
+        this.redetect = false;
+        try {
+          const r = await this.detectBaud();
+          if (!this.want) break;
+          if (r) { this.baud = r.baud; this.onBaud?.(r); }
+        } catch (e) {
+          this.note(`— rilevamento velocità non riuscito (${e.message ?? e}) —`);
+        }
+      }
       const port = this.conn.port;
       let lost = null, opened = false;
       try {
@@ -72,6 +154,7 @@ export class Monitor {
         // Idle lines: the board runs normally (no reset, no download mode).
         try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch { /* not all ports support it */ }
         if (wasLost) { this.note('— scheda ricollegata —'); wasLost = false; }
+        this.good = 0; this.total = 0;
         this.setState('on');
         this.reader = port.readable.getReader();
         for (;;) {
@@ -103,10 +186,7 @@ export class Monitor {
 
   async reset() {
     if (this.state !== 'on') return;
-    const port = this.conn.port;
-    await port.setSignals({ dataTerminalReady: false, requestToSend: true });
-    await sleep(120);
-    await port.setSignals({ requestToSend: false });
+    await pulseReset(this.conn.port);
     this.note('— reset —');
   }
 
@@ -118,6 +198,11 @@ export class Monitor {
 
   // ---------- rendering ----------
   feed(bytes) {
+    // Rolling text quality, decayed so it follows the current baud.
+    const s = textScore(bytes);
+    const keep = this.total > 2048 ? 0.5 : 1;
+    this.good = this.good * keep + s.value * s.n;
+    this.total = this.total * keep + s.n;
     this.pending += this.dec.decode(bytes, { stream: true });
     if (!this.queued) {
       this.queued = true;
@@ -139,11 +224,17 @@ export class Monitor {
       const isLast = i === parts.length - 1;
       const t = part.replace(/\r/g, '');
       if (t) this.write(t);
-      else if (!isLast && !this.line) this.line = this.newLine(); // blank line
-      if (!isLast) this.line = null;
+      else if (!isLast && !this.line) this.line = this.newLine();
+      if (!isLast) this.endLine();
     });
     while (this.out.childElementCount > MAX_LINES) this.out.firstElementChild.remove();
     if (stick) this.out.scrollTop = this.out.scrollHeight;
+  }
+
+  endLine() {
+    if (this.line) this.onLine?.(this.cur, this.line);
+    this.line = null;
+    this.cur = '';
   }
 
   newLine(cls = '') {
@@ -170,9 +261,10 @@ export class Monitor {
   }
 
   span(t) {
+    this.cur += t;
     const cls = [this.fg, this.bold ? 'b' : ''].filter(Boolean).join(' ');
     const lastChild = this.line.lastChild;
-    if (lastChild && lastChild.className === cls && lastChild.nodeName === 'SPAN' && lastChild.className !== 'ts') {
+    if (lastChild && lastChild.nodeName === 'SPAN' && lastChild.className === cls && cls !== 'ts') {
       lastChild.textContent += t;
       return;
     }
@@ -195,18 +287,19 @@ export class Monitor {
   // A line of our own (state changes, echoed commands), outside the board's output.
   note(text, cls = 'sys') {
     this.flush();
+    if (this.line) this.endLine();
     const div = this.newLine(cls);
     div.append(text);
-    this.line = null;
     if (this.autoscroll) this.out.scrollTop = this.out.scrollHeight;
   }
 
   clear() {
     this.out.textContent = '';
     this.line = null;
+    this.cur = '';
   }
 
   text() {
-    return [...this.out.children].map((d) => (this.timestamps ? d.textContent : d.textContent.replace(/^\S+ /, ''))).join('\n');
+    return [...this.out.children].map((d) => (this.out.classList.contains('show-ts') ? d.textContent : d.textContent.replace(/^\S+ /, ''))).join('\n');
   }
 }
