@@ -49,7 +49,11 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, 4500);
 }
-const haptic = (pattern) => { if ($('haptics').checked) try { navigator.vibrate?.(pattern); } catch { /* ignore */ } };
+const haptic = (pattern) => {
+  // Chrome refuses vibration before the first tap on the page.
+  if (!$('haptics').checked || navigator.userActivation?.hasBeenActive === false) return;
+  try { navigator.vibrate?.(pattern); } catch { /* ignore */ }
+};
 const GLYPHS = 'ABCDEFX0123456789#%&*+=<>/';
 // Text that "decodes" into place.
 function scramble(el, text) {
