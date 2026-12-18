@@ -378,6 +378,9 @@ details.card > :not(summary) { margin: 0 16px 16px; }
   box-shadow: 0 10px 30px rgba(0, 0, 0, .5); animation: snack .25s var(--ease);
 }
 @keyframes snack { from { opacity: 0; transform: translate(-50%, 10px); } }
+.snackbar:not([hidden]) { display: flex; align-items: center; gap: 12px; }
+.snackbar span { flex: 1; }
+.snackbar button { flex: none; border: 0; border-radius: 10px; padding: 8px 12px; background: #1e293b; color: #67e8f9; font: 600 13px/18px inherit; font-family: inherit; cursor: pointer; }
 @media (min-width: 900px) { .snackbar { bottom: 24px; } }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

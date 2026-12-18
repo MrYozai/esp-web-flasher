@@ -15,14 +15,18 @@ export const platformReady = (isAndroid && navigator.userAgentData?.getHighEntro
     .catch(() => {})
   : Promise.resolve();
 export const getAndroidMajor = () => androidMajor;
+// Wired Web Serial on Android arrived in Chrome 148; older builds only reach Bluetooth ports.
+const brand = navigator.userAgentData?.brands?.find((b) => /Chrom/.test(b.brand));
+const chromeMajor = parseInt(brand?.version ?? (navigator.userAgent.match(/Chrome\/(\d+)/) || [])[1], 10) || null;
+export const getChromeMajor = () => chromeMajor;
 
 // 'serial' = Web Serial (desktop, Android 17+), 'webusb' = WebUSB with our drivers.
 export function pickApi(pref = 'auto') {
   if (pref === 'webusb') return 'usb' in navigator ? 'webusb' : null;
   if (pref === 'serial') return 'serial' in navigator ? 'serial' : null;
   if (isAndroid) {
-    // Before Android 17, navigator.serial on Android reaches Bluetooth ports only.
-    if ('serial' in navigator && androidMajor >= 17) return 'serial';
+    // Before Android 17 and Chrome 148, navigator.serial on Android reaches Bluetooth ports only.
+    if ('serial' in navigator && androidMajor >= 17 && chromeMajor >= 148) return 'serial';
     return 'usb' in navigator ? 'webusb' : null;
   }
   if ('serial' in navigator) return 'serial';

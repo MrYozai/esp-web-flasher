@@ -1,7 +1,7 @@
 // UI wiring: the board HUD, firmware list, flashing, the smart serial monitor and settings.
 import { libs, libsReady } from './libs.js';
 import { analyze, KIND_LABEL, checkFiles, parseAddr, hex, size } from './chips.js';
-import { pickApi, requestPort, findAgain, waitForPort, platformReady, getAndroidMajor, isAndroid, grantedBoards, connFromEvent, sameBoard } from './ports.js';
+import { pickApi, requestPort, findAgain, waitForPort, platformReady, getAndroidMajor, getChromeMajor, isAndroid, grantedBoards, connFromEvent, sameBoard } from './ports.js';
 import { flash, explain } from './flasher.js';
 import { probe, autoFlashBaud, guessBoard, chipShort, BRIDGE_NAME } from './detect.js';
 import { Monitor } from './monitor.js';
@@ -42,12 +42,17 @@ let board = null;      // what the bootloader told us
 
 // ---------- small effects ----------
 let toastTimer;
-function toast(text) {
+function toast(text, action = null) {
   const t = $('toast');
-  t.textContent = text;
+  t.replaceChildren(Object.assign(document.createElement('span'), { textContent: text }));
+  if (action) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: action.label });
+    b.addEventListener('click', () => { t.hidden = true; action.run(); });
+    t.append(b);
+  }
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 4500);
+  toastTimer = setTimeout(() => { t.hidden = true; }, action ? 9000 : 4500);
 }
 const haptic = (pattern) => {
   // Chrome refuses vibration before the first tap on the page.
@@ -71,7 +76,7 @@ function scramble(el, text) {
 }
 
 // ---------- support line ----------
-const apiName = (api) => (api === 'webusb' ? 'WebUSB' : 'Web Serial' + (isAndroid && getAndroidMajor() ? ` · Android ${getAndroidMajor()}` : ''));
+const apiName = (api) => (api === 'webusb' ? 'WebUSB' : 'Web Serial') + (isAndroid && getAndroidMajor() ? ` · Android ${getAndroidMajor()} · Chrome ${getChromeMajor() ?? '?'}` : '');
 const libsOk = (api) => !!libs.esptool && (api !== 'webusb' || !!libs.polyfill);
 function showSupport() {
   const el = $('support');
@@ -169,7 +174,12 @@ async function choose() {
   try {
     c = await requestPort(api, { all: $('showAll').checked });
   } catch (e) {
-    if (e?.name === 'NotFoundError') throw new UserMsg('Nessun dispositivo scelto.');
+    if (e?.name === 'NotFoundError') {
+      if (api !== 'serial' || !isAndroid) throw new UserMsg('Nessun dispositivo scelto.');
+      const m = new UserMsg('Non vedi la scheda? Su Android prova il collegamento WebUSB.');
+      m.fallback = true;
+      throw m;
+    }
     throw new UserMsg(e instanceof Error && /FTDI/.test(e.message) ? e.message : 'Accesso USB non riuscito: ' + (e?.message ?? e));
   }
   if (!sameBoard(c, conn)) board = null;
@@ -178,10 +188,25 @@ async function choose() {
   return conn;
 }
 
+// Switches to WebUSB and repeats the tap, still inside the user's gesture.
+function offerWebUsb(e, retry) {
+  if (!e?.fallback) return false;
+  toast(e.message, {
+    label: 'Usa WebUSB',
+    run: () => {
+      $('api').value = 'webusb';
+      store.set('api', 'webusb');
+      $('api').dispatchEvent(new Event('change'));
+      retry.click();
+    },
+  });
+  return true;
+}
+
 $('pickDev').addEventListener('click', async () => {
   if (busy || probing) return;
   const wasMonitoring = monitor.running;
-  try { await choose(); } catch (e) { toast(e.message); return; }
+  try { await choose(); } catch (e) { if (!offerWebUsb(e, $('pickDev'))) toast(e.message); return; }
   if (wasMonitoring) { await monitor.stop(); startMonitor(conn); return; }
   if ($('autoProbe').checked) runProbe();
 });
@@ -460,7 +485,7 @@ $('go').addEventListener('click', async () => {
   if (busy || probing || !files.length || check().block) return;
   let c = conn;
   if (!c) {
-    try { c = await choose(); } catch (e) { status(e.message, 'err'); return; }
+    try { c = await choose(); } catch (e) { if (!offerWebUsb(e, $('go'))) status(e.message, 'err'); return; }
   }
   busy = true;
   syncControls();
@@ -628,7 +653,7 @@ $('monConnect').addEventListener('click', async () => {
   if (monitor.running) { await monitor.stop(); return; }
   let c = conn;
   if (!c) {
-    try { c = await choose(); } catch (e) { setMonState(e.message, 'err'); return; }
+    try { c = await choose(); } catch (e) { if (!offerWebUsb(e, $('monConnect'))) setMonState(e.message, 'err'); return; }
   }
   const fresh = await findAgain(c).catch(() => null);
   startMonitor(fresh ?? c);
