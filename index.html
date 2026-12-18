@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP Web Flasher</title>
+<meta name="description" content="Flash di file .bin e monitor seriale per ESP32 ed ESP8266 via USB, da Chrome su Android o sul computer.">
+<meta name="theme-color" content="#1240e0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+
+<header class="strip">
+  <div class="wrap">
+    <h1>ESP Web Flasher</h1>
+    <p>Flash e monitor seriale per ESP32 ed ESP8266 via USB, direttamente da Chrome sul telefono o sul computer.</p>
+    <span class="pill" id="support">Carico le librerie…</span>
+  </div>
+</header>
+
+<div class="devbar">
+  <div class="wrap devrow">
+    <div class="dev">
+      <span class="label">Dispositivo</span>
+      <strong id="devName">Nessuno</strong>
+      <span class="meta" id="devMeta">collega la scheda</span>
+    </div>
+    <button class="btn" id="pickDev">Scegli</button>
+  </div>
+  <nav class="wrap tabs" role="tablist" aria-label="Sezioni">
+    <button role="tab" id="tab-flash" aria-controls="panel-flash" aria-selected="true">Flash</button>
+    <button role="tab" id="tab-monitor" aria-controls="panel-monitor" aria-selected="false">Monitor <span class="dot" id="monDot" hidden></span></button>
+  </nav>
+</div>
+
+<main class="wrap">
+  <section id="panel-flash" role="tabpanel" aria-labelledby="tab-flash">
+    <div class="panel" id="filesPanel">
+      <h2>Firmware <small id="fsum"></small></h2>
+      <label class="btn" for="pick" id="pickBtn">＋ Scegli file .bin</label>
+      <input type="file" id="pick" multiple hidden>
+      <p class="empty" id="empty">Un'immagine unica (<code>*.merged.bin</code>) oppure più file insieme: bootloader, partizioni e app. Chip e indirizzi vengono riconosciuti dal contenuto dei file.</p>
+      <ul class="files" id="list"></ul>
+      <ul class="issues" id="issues"></ul>
+    </div>
+
+    <div class="panel">
+      <h2>Opzioni</h2>
+      <label class="opt"><input type="checkbox" id="erase"><span><b>Cancella tutta la flash prima</b>Elimina anche NVS, Wi-Fi salvato e file system. Più lento.</span></label>
+      <label class="opt"><input type="checkbox" id="manual"><span><b>La scheda è già in modalità BOOT</b>Spunta se hai tenuto premuto BOOT mentre premevi RESET. Salta il reset automatico.</span></label>
+      <label class="opt"><input type="checkbox" id="thenMonitor" checked><span><b>Apri il monitor dopo il flash</b>Per vedere subito i log di avvio del nuovo firmware.</span></label>
+      <div class="sel">
+        <label for="baud">Velocità di scrittura</label>
+        <select id="baud">
+          <option value="115200">115200</option>
+          <option value="230400">230400</option>
+          <option value="460800" selected>460800</option>
+          <option value="921600">921600</option>
+        </select>
+        <span class="hint">Conta solo con un convertitore USB-seriale (CP2102, CH340…). La USB nativa Espressif va sempre al massimo.</span>
+      </div>
+    </div>
+
+    <div class="action">
+      <button class="btn primary" id="go" disabled>Collega e flasha</button>
+      <div class="track" aria-hidden="true"><div id="bar"></div></div>
+      <p id="status" role="status" aria-live="polite">Scegli un file per iniziare.</p>
+    </div>
+
+    <details class="log" id="logbox">
+      <summary>Log <span id="last"></span></summary>
+      <pre id="log"></pre>
+      <div class="logbar"><button class="btn" id="copyLog">Copia log</button></div>
+    </details>
+  </section>
+
+  <section id="panel-monitor" role="tabpanel" aria-labelledby="tab-monitor" hidden>
+    <div class="mbar">
+      <button class="btn primary-sm" id="monConnect">Collega</button>
+      <select id="monBaud" aria-label="Baud del monitor">
+        <option>9600</option><option>19200</option><option>38400</option><option>57600</option>
+        <option>74880</option><option selected>115200</option><option>230400</option><option>460800</option>
+        <option>921600</option><option>1500000</option><option>2000000</option>
+      </select>
+      <button class="btn" id="monReset" disabled>Reset</button>
+      <button class="btn" id="monClear">Pulisci</button>
+    </div>
+    <p class="mstate" id="monState">Scollegato.</p>
+    <div class="term" id="term" tabindex="0" role="log" aria-label="Uscita seriale"></div>
+    <form class="send" id="sendForm" autocomplete="off">
+      <input id="sendText" placeholder="Comando da inviare" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="Comando da inviare" disabled>
+      <select id="eol" aria-label="Fine riga">
+        <option value="lf">LF</option><option value="crlf">CRLF</option><option value="cr">CR</option><option value="none">nessuno</option>
+      </select>
+      <button class="btn" type="submit" id="sendBtn" disabled>Invia</button>
+    </form>
+    <div class="mopts">
+      <label class="chk"><input type="checkbox" id="monTs"> Orario</label>
+      <label class="chk"><input type="checkbox" id="monScroll" checked> Scorri</label>
+      <button class="btn" id="monCopy">Copia</button>
+      <button class="btn" id="monSave">Salva .txt</button>
+    </div>
+  </section>
+
+  <details class="panel more">
+    <summary>Collegamento</summary>
+    <div class="sel">
+      <label for="api">Metodo</label>
+      <select id="api">
+        <option value="auto">Automatico</option>
+        <option value="serial">Web Serial (computer, Android 17+)</option>
+        <option value="webusb">WebUSB (Android fino a 16)</option>
+      </select>
+    </div>
+    <label class="opt"><input type="checkbox" id="showAll"><span><b>Mostra tutti i dispositivi</b>Se la tua scheda non compare nell'elenco.</span></label>
+  </details>
+
+  <details class="panel more">
+    <summary>Aiuto</summary>
+    <div class="help">
+      <h3>Come si usa</h3>
+      <ol>
+        <li>Collega la scheda al telefono con un cavo USB-C che porti i dati (con un adattatore OTG se serve).</li>
+        <li>Scegli i file <code>.bin</code>: chip e indirizzi vengono proposti in automatico.</li>
+        <li>Tocca <b>Collega e flasha</b> e consenti l'accesso a Chrome. Prima di scrivere controllo che il firmware sia per il chip collegato.</li>
+        <li>Alla fine la scheda riparte e si apre il monitor.</li>
+      </ol>
+      <h3>Se non si collega</h3>
+      <ul>
+        <li>Tieni premuto <b>BOOT</b>, premi e rilascia <b>RESET</b>, rilascia BOOT. Spunta «La scheda è già in modalità BOOT» e riprova.</li>
+        <li>ESP32-S2, ed S3 con firmware TinyUSB: in BOOT la scheda ricompare come un nuovo dispositivo. Tocca «Cambia» e sceglila.</li>
+        <li>Se il firmware usa i pin USB (GPIO18/19 su C3) come I/O, il reset automatico non funziona: usa BOOT.</li>
+        <li>Prova l'altro metodo in «Collegamento», un altro cavo, oppure «Mostra tutti i dispositivi».</li>
+      </ul>
+      <h3>Dove va il bootloader</h3>
+      <dl class="addr">
+        <dt>0x0</dt><dd>ESP32-C2, C3, C6, C61, H2, S3, ESP8266</dd>
+        <dt>0x1000</dt><dd>ESP32, ESP32-S2</dd>
+        <dt>0x2000</dt><dd>ESP32-C5, ESP32-P4</dd>
+      </dl>
+      <p>Poi, per tutti: partizioni a <code>0x8000</code>, <code>boot_app0.bin</code> a <code>0xE000</code>, app a <code>0x10000</code>. Un'immagine unica va sempre a <code>0x0</code>.</p>
+      <h3>Collegamenti USB</h3>
+      <dl class="addr">
+        <dt>USB nativa</dt><dd>C3, C5, C6, C61, H2, P4, S3 (porta «USB»), S2: sempre</dd>
+        <dt>CH9102, CH343</dt><dd>sempre (seriale USB standard)</dd>
+        <dt>CP2102, CH340</dt><dd>sì, con i driver inclusi in WebUSB, o con Web Serial se il sistema li supporta</dd>
+        <dt>FTDI</dt><dd>solo con Web Serial (computer)</dd>
+      </dl>
+    </div>
+  </details>
+</main>
+
+<footer><div class="wrap">Usa <a href="https://github.com/espressif/esptool-js">esptool-js</a> (Espressif) e <a href="https://github.com/google/web-serial-polyfill">web-serial-polyfill</a> (Google). I file .bin restano sul dispositivo.</div></footer>
+<p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+</body>
+</html>
