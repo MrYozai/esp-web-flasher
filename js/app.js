@@ -7,7 +7,8 @@ import { probe, autoFlashBaud, guessBoard, chipShort, BRIDGE_NAME } from './dete
 import { Monitor } from './monitor.js';
 import { Plotter } from './plot.js';
 import { levelOf, crashOf, resetOf, valuesOf } from './logparse.js';
-import { saveLast, loadLast, clearLast } from './history.js';
+import { saveLast, loadLast, clearLast, saveNvs, loadNvs } from './history.js';
+import { parsePartitions, tableFromFiles, nvsOf, otadataOf, firstAppOf, partAt, filesOver, DEFAULT_NVS, parseSums, sha256, isSums, isDoc, isOtaName, unzip } from './package.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -26,7 +27,7 @@ for (const id of ['api', 'baud', 'monBaud', 'eol']) {
   if (v !== null && [...$(id).options].some((o) => o.value === v)) $(id).value = v;
   $(id).addEventListener('change', () => store.set(id, $(id).value));
 }
-for (const id of ['thenMonitor', 'monTs', 'monScroll', 'showAll', 'autoProbe', 'haptics']) {
+for (const id of ['thenMonitor', 'keepNvs', 'monTs', 'monScroll', 'showAll', 'autoProbe', 'haptics']) {
   const v = store.get(id, null);
   if (v !== null) $(id).checked = v === '1';
   $(id).addEventListener('change', () => store.set(id, $(id).checked ? '1' : '0'));
@@ -34,6 +35,8 @@ for (const id of ['thenMonitor', 'monTs', 'monScroll', 'showAll', 'autoProbe', '
 
 // ---------- state ----------
 let files = [];
+let sums = new Map();   // name -> sha256 from a SHA256SUMS file
+let notes = [];        // files of the package that are not written over USB
 let nextId = 1;
 let busy = false;      // flashing
 let probing = false;   // reading the board
@@ -142,6 +145,8 @@ function showDevice() {
       $('stUsb').textContent = BRIDGE_NAME(conn);
       $('stMac').textContent = board.mac ?? '—';
       $('stFeat').textContent = board.features.length ? board.features.join(' · ') : '—';
+      $('stParts').textContent = board.partitions ? board.partitions.map((p) => p.label).join(' · ') : board.partError ? 'non leggibili' : 'nessuna tabella';
+      $('stParts').title = board.partitions ? board.partitions.map((p) => `${p.label} ${hex(p.offset)} ${size(p.size)}`).join('\n') : '';
       $('stats').hidden = false;
       if (!busy) setRing(1);
     } else {
@@ -333,26 +338,84 @@ $('copyLog').addEventListener('click', () => copy(logEl.textContent, $('copyLog'
 const PRESETS = [0x0, 0x1000, 0x8000, 0x10000];
 
 async function addFiles(list) {
+  // A .zip is opened here: the package's files are handled as if picked one by one.
+  const items = [];
   for (const f of list) {
     const data = new Uint8Array(await f.arrayBuffer());
-    if (!data.length) { toast(f.name + ' è vuoto.'); continue; }
-    files.push({ id: nextId++, name: f.name, data, ...analyze(f.name, data) });
+    if (/\.zip$/i.test(f.name)) {
+      try { items.push(...await unzip(data)); } catch (e) { toast(`${f.name}: ${e.message}`); }
+    } else items.push({ name: f.name, data });
   }
+  const ignored = [];
+  for (const { name, data } of items) {
+    if (!data.length) { toast(name + ' è vuoto.'); continue; }
+    if (isSums(name)) { for (const [k, v] of parseSums(new TextDecoder().decode(data))) sums.set(k, v); notes = notes.filter((n) => n.sums !== true); notes.push({ sums: true, text: `Controllo i file con ${name}.` }); continue; }
+    if (isDoc(name) || !/\.bin$/i.test(name)) { ignored.push(name); continue; }
+    if (files.some((x) => x.name === name && x.data.length === data.length)) continue; // picked twice
+    files.push({ id: nextId++, name, data, sha: await sha256(data), ...analyze(name, data) });
+  }
+  if (ignored.length) notes.push({ text: `Non sono firmware, li ignoro: ${ignored.join(', ')}.` });
+  markCopies();
+  resolveOffsets();
+  files.sort((x, y) => (x.offset ?? 0) - (y.offset ?? 0));
   render();
-  if (files.length) status('Controlla chip e indirizzi, poi tocca «Flasha».');
+  if (files.length) status('Controlla chip e indirizzi, poi tocca «Flash».');
+}
+
+// The same firmware twice (e.g. 0x20000_firmware.bin and firmware_2.0.0_OTA.bin): write it once.
+function markCopies() {
+  for (const f of files) {
+    if (f.skip) continue;
+    const twin = files.find((x) => x !== f && !x.skip && x.sha === f.sha);
+    const otaCopy = f.kind === 'app' && isOtaName(f.name) && files.some((x) => x !== f && !x.skip && x.kind === 'app' && !isOtaName(x.name));
+    if (twin && (isOtaName(f.name) || (!f.named && twin.named)) || otaCopy) {
+      f.skip = true;
+      const other = twin ?? files.find((x) => x !== f && !x.skip && x.kind === 'app');
+      notes.push({ text: `${f.name} non lo scrivo: ${twin ? 'è identico a' : 'è il file per gli aggiornamenti OTA, via USB c\'è già'} ${other.name}.` });
+    }
+  }
+  files = files.filter((f) => !f.skip);
+}
+
+// Where the partition table says things go, for files whose name and the user gave no address.
+function resolveOffsets() {
+  const table = tableFromFiles(files) ?? board?.partitions ?? null;
+  if (!table) return;
+  for (const f of files) {
+    if (f.named || f.edited) continue;
+    const p = f.kind === 'app' ? firstAppOf(table) : f.kind === 'otadata' ? otadataOf(table) : f.kind === 'nvs' ? nvsOf(table) : null;
+    if (p) f.offset = p.offset;
+  }
+}
+
+const sumOf = (f) => sums.get(f.name.toLowerCase());
+function sumTag(f) {
+  const want = sumOf(f);
+  if (!want) return '';
+  return want === f.sha ? `<span class="tag ok">${icon('check')}SHA256</span>` : '<span class="tag bad">SHA256 diverso</span>';
+}
+
+// Address buttons: from the partition table when there is one (0x0, 0x8000, otadata, first app).
+function presetsFor() {
+  const table = tableFromFiles(files) ?? board?.partitions;
+  if (!table) return PRESETS;
+  const boot = files.find((f) => f.kind === 'bootloader')?.chip?.boot ?? board?.chip?.boot ?? 0x0;
+  return [...new Set([boot, 0x8000, otadataOf(table)?.offset, firstAppOf(table)?.offset].filter((x) => x != null))];
 }
 
 function render() {
+  resolveOffsets();
+  const presetList = presetsFor();
   const target = board?.chip?.name;
   $('list').innerHTML = files.map((f) => {
     const unknown = !!f.chip?.unknown;
     const mismatch = target && f.chip && !unknown && f.chip.name !== target;
     const match = target && f.chip && f.chip.name === target;
     const chip = f.chip ? `<span class="tag${unknown || mismatch ? ' bad' : match ? ' ok' : ''}">${match ? icon('check') : ''}${esc(f.chip.name)}</span>` : '';
-    const presets = PRESETS.map((a) => `<button type="button" data-set="${f.id}" data-addr="${a}" aria-pressed="${a === f.offset}">${hex(a)}</button>`).join('');
+    const presets = presetList.map((a) => `<button type="button" data-set="${f.id}" data-addr="${a}" aria-pressed="${a === f.offset}">${hex(a)}</button>`).join('');
     return `<li class="file">
       <span class="avatar${unknown || mismatch ? ' bad' : ''}">${icon('memory')}</span>
-      <div><strong class="fname">${esc(f.name)}</strong><span class="fmeta">${size(f.data.length)} · ${esc(KIND_LABEL[f.kind])} ${chip}</span></div>
+      <div><strong class="fname">${esc(f.name)}</strong><span class="fmeta">${size(f.data.length)} · ${esc(KIND_LABEL[f.kind])} ${chip}${sumTag(f)}</span></div>
       <button type="button" class="icon-btn small x" data-del="${f.id}" aria-label="Rimuovi ${esc(f.name)}" title="Rimuovi">${icon('delete')}</button>
       <div class="file-addr">
         <div class="field"><input id="off-${f.id}" data-id="${f.id}" value="${hex(f.offset)}" placeholder=" " autocomplete="off" autocapitalize="off" spellcheck="false"><label for="off-${f.id}">Indirizzo</label></div>
@@ -363,8 +426,54 @@ function render() {
   $('dropTitle').textContent = files.length ? 'Aggiungi altri file' : 'Tocca per scegliere i file .bin';
   const total = files.reduce((s, f) => s + f.data.length, 0);
   const chips = [...new Set(files.filter((f) => f.chip).map((f) => f.chip.name))];
-  $('fsum').textContent = files.length ? [`${files.length} file`, size(total), ...chips].join(' · ') : '';
+  const table = tableFromFiles(files);
+  $('fsum').textContent = files.length ? [`${files.length} file`, size(total), ...chips, table ? `partizioni: ${table.map((p) => p.label).join(', ')}` : ''].filter(Boolean).join(' · ') : '';
   check();
+}
+
+// Checks that need the package as a whole: checksums, partition table, configuration (NVS).
+function packageChecks(msgs) {
+  const out = [];
+  const add = (level, text) => { const m = { level, text }; msgs.push(m); out.push(m); };
+  if (!files.length) return out;
+  // Checksums
+  for (const f of files) {
+    const want = sumOf(f);
+    if (want && want !== f.sha) add('err', `${f.name} non corrisponde a SHA256SUMS: file rovinato o di un'altra versione.`);
+  }
+  if (sums.size) {
+    const have = new Set(files.map((f) => f.name.toLowerCase()));
+    const skipped = notes.map((n) => n.text.toLowerCase());
+    const missing = [...sums.keys()].filter((k) => k.endsWith('.bin') && !have.has(k) && !isOtaName(k) && !skipped.some((t) => t.startsWith(k)));
+    if (missing.length) add('warn', `Nel pacchetto ci sono anche ${missing.join(', ')}: non li hai scelti.`);
+  }
+  // Partition table: apps must start a partition of the right kind and fit in it.
+  const own = tableFromFiles(files);
+  const table = own ?? board?.partitions ?? null;
+  if (table) {
+    const app = firstAppOf(table);
+    for (const f of files) {
+      if (!Number.isFinite(f.offset)) continue;
+      const p = partAt(table, f.offset);
+      if (f.kind === 'app') {
+        if (!p || !p.app) add('warn', `${f.name} va a ${hex(f.offset)}, dove ${own ? 'la tabella del pacchetto' : 'la tabella sulla scheda'} non ha una partizione app${app ? ` (${app.label} è a ${hex(app.offset)})` : ''}.`);
+        else if (f.data.length > p.size) add('err', `${f.name} (${size(f.data.length)}) non entra nella partizione ${p.label} (${size(p.size)}).`);
+      }
+      if (f.kind === 'otadata') { const o = otadataOf(table); if (o && o.offset !== f.offset) add('warn', `${f.name}: la tabella mette otadata a ${hex(o.offset)}, non a ${hex(f.offset)}.`); }
+    }
+  }
+  // Configuration (NVS)
+  const nvsFile = files.find((f) => f.kind === 'nvs');
+  const nvs = nvsOf(own) ?? nvsOf(board?.partitions) ?? DEFAULT_NVS;
+  if (nvsFile) { add('info', `Rimetto la configurazione di ${nvsFile.name} a ${hex(nvsFile.offset)}: Wi-Fi e impostazioni torneranno quelli della copia.`); return out; }
+  const over = filesOver(files, nvs);
+  const erase = $('erase').checked;
+  if (over.length || erase) {
+    const why = erase ? '«Cancella tutta la flash» cancella' : `${over.map((f) => f.name).join(', ')} ${over.length > 1 ? 'sovrascrivono' : 'sovrascrive'}`;
+    if ($('keepNvs').checked) add('info', `${why} la configurazione (NVS a ${hex(nvs.offset)}): prima la salvo, poi la rimetto al suo posto.`);
+    else add('warn', `${why} la configurazione (NVS a ${hex(nvs.offset)}): Wi-Fi e impostazioni andranno persi e il dispositivo ripartirà da zero. Attiva «Conserva la configurazione» per tenerli.`);
+  }
+  return out;
 }
 
 function check() {
@@ -381,29 +490,38 @@ function check() {
       if (Number.isFinite(f.offset) && f.offset + f.data.length > board.flashBytes) { msgs.push({ level: 'err', text: `${f.name} non entra nei ${board.flashSize} di flash della scheda.` }); block = true; }
     }
   }
+  packageChecks(msgs).forEach((m) => { if (m.level === 'err') block = true; });
   for (const f of files) {
     const valid = Number.isFinite(f.offset) && f.offset % 0x1000 === 0;
     $('off-' + f.id)?.classList.toggle('invalid', !valid);
     for (const b of document.querySelectorAll(`[data-set="${f.id}"]`)) b.setAttribute('aria-pressed', String(Number(b.dataset.addr) === f.offset));
   }
-  $('issues').innerHTML = msgs.map((m) => `<li class="${m.level}">${icon(m.level === 'err' ? 'error' : 'warning')}<span>${esc(m.text)}</span></li>`).join('');
+  for (const n of notes) msgs.push({ level: 'info', text: n.text });
+  $('issues').innerHTML = msgs.map((m) => `<li class="${m.level}">${icon(m.level === 'err' ? 'error' : m.level === 'warn' ? 'warning' : 'notes')}<span>${esc(m.text)}</span></li>`).join('');
   $('go').disabled = busy || probing || !files.length || block;
   return { block };
 }
 
 $('pick').addEventListener('change', async (e) => { await addFiles([...e.target.files]); e.target.value = ''; });
+for (const id of ['erase', 'keepNvs']) $(id).addEventListener('change', () => { setStage('connect'); $('stepper').querySelector('.on')?.classList.remove('on'); check(); });
 $('list').addEventListener('input', (e) => {
   const f = files.find((x) => x.id === Number(e.target.dataset.id));
-  if (f) { f.offset = parseAddr(e.target.value); check(); }
+  if (f) { f.offset = parseAddr(e.target.value); f.edited = true; check(); }
 });
 $('list').addEventListener('click', (e) => {
   if (busy) return;
   const del = e.target.closest('[data-del]');
-  if (del) { files = files.filter((f) => f.id !== Number(del.dataset.del)); render(); return; }
+  if (del) {
+    files = files.filter((f) => f.id !== Number(del.dataset.del));
+    if (!files.length) { sums = new Map(); notes = []; }
+    render();
+    return;
+  }
   const set = e.target.closest('[data-set]');
   if (set) {
     const f = files.find((x) => x.id === Number(set.dataset.set));
     f.offset = Number(set.dataset.addr);
+    f.edited = true;
     $('off-' + f.id).value = hex(f.offset);
     check();
   }
@@ -432,11 +550,43 @@ async function showLast() {
 }
 $('lastLoad').addEventListener('click', () => {
   if (!lastRecord || busy) return;
-  files = lastRecord.files.map((f) => ({ id: nextId++, name: f.name, data: new Uint8Array(f.data), ...analyze(f.name, new Uint8Array(f.data)), offset: f.offset }));
+  sums = new Map(); notes = [];
+  files = [];
+  for (const f of lastRecord.files) {
+    const data = new Uint8Array(f.data);
+    files.push({ id: nextId++, name: f.name, data, ...analyze(f.name, data), offset: f.offset, edited: true });
+  }
+  Promise.all(files.map(async (f) => { f.sha = await sha256(f.data); })).then(render);
   render();
-  status('Ultimo firmware ricaricato: tocca «Flasha».');
+  status('Ultimo firmware ricaricato: tocca «Flash».');
   haptic(15);
 });
+// ---------- configuration copy (NVS) ----------
+let nvsRecord = null;
+const nvsName = (r) => `nvs_backup_${(r.mac ?? 'scheda').replace(/:/g, '')}.bin`;
+async function showNvs() {
+  nvsRecord = await loadNvs();
+  $('nvsCard').hidden = !nvsRecord;
+  if (!nvsRecord) return;
+  $('nvsMeta').textContent = [size(nvsRecord.data.length), `a ${hex(nvsRecord.offset)}`, nvsRecord.mac, ago(nvsRecord.at)].filter(Boolean).join(' · ');
+}
+$('nvsSave').addEventListener('click', () => {
+  if (!nvsRecord) return;
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([nvsRecord.data])), download: nvsName(nvsRecord) });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+$('nvsRestore').addEventListener('click', async () => {
+  if (!nvsRecord || busy) return;
+  const data = new Uint8Array(nvsRecord.data);
+  files = [{ id: nextId++, name: nvsName(nvsRecord), data, sha: await sha256(data), kind: 'nvs', chip: null, offset: nvsRecord.offset, named: true }];
+  sums = new Map(); notes = [];
+  render();
+  status(`Copia della configurazione pronta a ${hex(nvsRecord.offset)}: tocca «Flash» per rimetterla.`);
+  haptic(15);
+});
+showNvs();
+
 $('forgetLast').addEventListener('click', async () => { await clearLast(); await showLast(); toast('Ultimo firmware dimenticato.'); });
 
 // ---------- busy state ----------
@@ -448,7 +598,7 @@ function syncControls() {
   $('monConnect').disabled = lock;
   $('probeBtn').disabled = lock || !conn;
   $('go').classList.toggle('busy', busy);
-  $('goLabel').textContent = busy ? 'Flash in corso…' : 'Flasha';
+  $('goLabel').textContent = busy ? 'Flash in corso…' : 'Flash';
   check();
   keepAwake();
 }
@@ -470,13 +620,13 @@ async function keepAwake() {
 document.addEventListener('visibilitychange', keepAwake);
 
 // ---------- flashing ----------
-const STAGES = ['connect', 'erase', 'write', 'verify', 'reset'];
+const STAGES = ['connect', 'backup', 'erase', 'write', 'verify', 'reset'];
 function setStage(stage, { fail = false } = {}) {
   const idx = STAGES.indexOf(stage);
   const erase = $('erase').checked;
   for (const li of $('stepper').children) {
     const i = STAGES.indexOf(li.dataset.stage);
-    const skip = li.dataset.stage === 'erase' && !erase;
+    const skip = (li.dataset.stage === 'erase' && !erase) || (li.dataset.stage === 'backup' && !$('keepNvs').checked);
     li.classList.toggle('skip', skip);
     li.classList.toggle('done', !skip && (stage === 'done' || i < idx));
     li.classList.toggle('on', i === idx);
@@ -521,12 +671,14 @@ $('go').addEventListener('click', async () => {
       files,
       erase: $('erase').checked,
       manual: $('manual').checked,
+      keepNvs: $('keepNvs').checked,
       baud: $('baud').value === 'auto' ? autoFlashBaud(c) : Number($('baud').value),
       terminal,
       onStage: (s) => { stage = s; setStage(s); },
       onStatus: (t) => status(t),
       onProgress: progress,
       onInfo: (i) => { board = i; showDevice(); setHud('flashing'); setRing(0); },
+      onBackup: async (b) => { if (!b.empty && await saveNvs(b)) showNvs(); },
     });
     board = info;
     busy = false;
@@ -537,7 +689,8 @@ $('go').addEventListener('click', async () => {
     status(`Fatto in ${secs} s: ${info.chip?.name ?? 'la scheda'} è ripartito con il nuovo firmware.`, 'ok');
     log(`Completato in ${secs} s.`);
     haptic([30, 50, 30]);
-    if (await saveLast(files, info.chip?.name)) showLast();
+    const fw = files.filter((f) => f.kind !== 'nvs');
+    if (fw.length && await saveLast(fw, info.chip?.name)) showLast();
     if ($('thenMonitor').checked) {
       showTab('monitor');
       monitor.note('— dopo il flash —');

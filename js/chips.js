@@ -1,4 +1,5 @@
 // Chip table, firmware image analysis and address checks. No DOM here, so it can be unit-tested.
+import { addrFromName } from './package.js';
 
 export const hex = (n) => '0x' + n.toString(16).toUpperCase();
 export const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : (n / 1024).toFixed(1) + ' KB');
@@ -39,6 +40,7 @@ export const KIND_LABEL = {
   merged: 'Immagine unica',
   partitions: 'Tabella partizioni',
   otadata: 'OTA data',
+  nvs: 'Configurazione (NVS)',
   bootloader: 'Bootloader',
   app: 'Applicazione',
   app8266: 'Firmware ESP8266',
@@ -46,7 +48,14 @@ export const KIND_LABEL = {
 };
 
 // Guesses what a .bin is and where it goes, from its name and content.
+// An address in the name ("0x20000_firmware.bin") wins: whoever built the package knows best.
 export function analyze(name, d) {
+  const r = guess(name, d);
+  const a = addrFromName(name);
+  return Number.isFinite(a) ? { ...r, offset: a, named: true } : { ...r, named: false };
+}
+
+function guess(name, d) {
   const n = name.toLowerCase();
   const partTableAt = (o) => d.length > o + 1 && d[o] === 0xAA && d[o + 1] === 0x50;
   if (partTableAt(0x8000)) {
@@ -57,7 +66,8 @@ export function analyze(name, d) {
   }
   if (partTableAt(0)) return { kind: 'partitions', offset: 0x8000, chip: null };
   if (n.includes('boot_app0')) return { kind: 'otadata', offset: 0xE000, chip: null };
-  if (n.includes('ota_data')) return { kind: 'otadata', offset: 0xD000, chip: null };
+  if (n.includes('ota_data') || n.includes('otadata')) return { kind: 'otadata', offset: 0xD000, chip: null };
+  if (/nvs/.test(n) && d[0] !== 0xE9) return { kind: 'nvs', offset: 0x9000, chip: null };
   const h = header(d, 0);
   if (h && h.chip === ESP8266) return { kind: 'app8266', offset: 0x0, chip: ESP8266 };
   if (h && (n.includes('bootloader') || d.length < 0x8000)) return { kind: 'bootloader', offset: h.chip.boot ?? 0x0, chip: h.chip };

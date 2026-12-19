@@ -30,6 +30,14 @@ export async function loadLast() {
   try { return (await run('readonly', (s) => s.get('last'))) ?? null; } catch { return null; }
 }
 
+// Latest configuration (NVS) copy taken before a flash.
+export async function saveNvs(record) {
+  try { await run('readwrite', (s) => s.put({ ...record, at: Date.now() }, 'nvs')); return true; } catch { return false; }
+}
+export async function loadNvs() {
+  try { return (await run('readonly', (s) => s.get('nvs'))) ?? null; } catch { return null; }
+}
+
 export async function clearLast() {
   try { await run('readwrite', (s) => s.delete('last')); } catch { /* ignore */ }
 }

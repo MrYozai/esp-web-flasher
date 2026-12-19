@@ -1,6 +1,7 @@
 // Talking to the ROM bootloader: connect, read everything we can about the board, and guess what it is.
 import { libs } from './libs.js';
 import { chipByName } from './chips.js';
+import { parsePartitions } from './package.js';
 import { driverFor } from './ports.js';
 
 const sizeToBytes = (s) => {
@@ -12,7 +13,7 @@ const sizeToBytes = (s) => {
 // The caller must call transport.disconnect() when done.
 export async function connectLoader(conn, { manual = false, baud = 115200, terminal }) {
   const { ESPLoader, Transport } = libs.esptool;
-  const info = { desc: null, chip: null, features: [], crystal: null, mac: null, flashSize: null, flashBytes: null };
+  const info = { desc: null, chip: null, features: [], crystal: null, mac: null, flashSize: null, flashBytes: null, partitions: null, partError: null };
   // esptool-js reports details only as log lines: read them on the way through.
   const parse = (s) => {
     let m;
@@ -34,6 +35,13 @@ export async function connectLoader(conn, { manual = false, baud = 115200, termi
       info.flashSize = await loader.detectFlashSize();
       info.flashBytes = sizeToBytes(info.flashSize);
     } catch { /* some chips or stubs don't answer: not fatal */ }
+    // The partition table tells where the configuration (NVS) and the apps live.
+    try {
+      info.partitions = parsePartitions(await loader.readFlash(0x8000, 0xC00));
+    } catch (e) {
+      info.partitions = null;
+      info.partError = String(e?.message ?? e);
+    }
     return { loader, transport, info };
   } catch (e) {
     try { await transport.disconnect(); } catch { /* ignore */ }

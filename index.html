@@ -104,6 +104,7 @@
         <div class="stat"><span>USB</span><b id="stUsb">—</b></div>
         <div class="stat wide"><span>MAC</span><b id="stMac">—</b></div>
         <div class="stat wide"><span>Funzioni</span><b id="stFeat">—</b></div>
+        <div class="stat wide"><span>Partizioni</span><b id="stParts">—</b></div>
       </div>
       <div class="hud-actions">
         <button class="btn filled" id="pickDev"><svg class="ic"><use href="#i-usb"/></svg><span id="pickDevLabel">Scegli</span></button>
@@ -124,6 +125,19 @@
       <button class="btn tonal" id="lastLoad">Ricarica</button>
     </div>
 
+    <div class="card last" id="nvsCard" hidden>
+      <span class="avatar"><svg class="ic"><use href="#i-tune"/></svg></span>
+      <div class="grow">
+        <span class="eyebrow">Configurazione salvata</span>
+        <strong>NVS: Wi-Fi e impostazioni</strong>
+        <span class="sub" id="nvsMeta"></span>
+      </div>
+      <div class="last-actions">
+        <button class="icon-btn" id="nvsSave" aria-label="Scarica la copia della configurazione" title="Scarica"><svg class="ic"><use href="#i-download"/></svg></button>
+        <button class="btn tonal" id="nvsRestore">Ripristina</button>
+      </div>
+    </div>
+
     <div class="card" id="filesPanel">
       <div class="card-head"><span class="eyebrow">Firmware</span><span class="sub" id="fsum"></span></div>
       <label class="dropzone" for="pick" id="pickBtn">
@@ -138,8 +152,12 @@
     <div class="card">
       <div class="card-head"><span class="eyebrow">Opzioni</span></div>
       <label class="li">
-        <span class="li-text"><b>Cancella tutta la flash</b><small>Elimina anche NVS, Wi-Fi salvato e file system. Più lento.</small></span>
+        <span class="li-text"><b>Cancella tutta la flash</b><small>Elimina anche file system e dati. La configurazione resta se «Conserva la configurazione» è attivo. Più lento.</small></span>
         <input type="checkbox" class="switch" id="erase">
+      </label>
+      <label class="li">
+        <span class="li-text"><b>Conserva la configurazione</b><small>Prima di scrivere salvo la NVS (Wi-Fi, impostazioni). Se i file la sovrascriverebbero, la rimetto al suo posto. Se la copia non riesce, non scrivo niente.</small></span>
+        <input type="checkbox" class="switch" id="keepNvs" checked>
       </label>
       <label class="li">
         <span class="li-text"><b>Scheda già in modalità BOOT</b><small>Se hai tenuto premuto BOOT mentre premevi RESET. Salta il reset automatico.</small></span>
@@ -164,8 +182,9 @@
     <div class="launch">
       <button class="btn launch-btn" id="go" disabled><svg class="ic"><use href="#i-bolt"/></svg><span id="goLabel">Flash</span></button>
       <ol class="stepper" id="stepper" aria-label="Fasi">
-        <li data-stage="connect">Connessione</li>
-        <li data-stage="erase">Cancellazione</li>
+        <li data-stage="connect">Collega</li>
+        <li data-stage="backup">Copia NVS</li>
+        <li data-stage="erase">Cancella</li>
         <li data-stage="write">Scrittura</li>
         <li data-stage="verify">Verifica</li>
         <li data-stage="reset">Riavvio</li>
@@ -282,7 +301,8 @@
       <ol>
         <li>Collega la scheda con un cavo USB che porti i dati (sul telefono USB-C ↔ USB-C, o adattatore OTG) e tocca <b>Scegli</b>. La prima volta Chrome chiede il permesso; poi la riconosco appena la colleghi.</li>
         <li>In <b>Flash</b> scegli i file <code>.bin</code>: chip e indirizzi vengono proposti in automatico, e controllo che il firmware sia per il chip e la flash della scheda.</li>
-        <li>Tocca <b>Flasha</b>. Alla fine la scheda riparte e si apre il <b>Monitor</b>, che trova da solo la velocità giusta.</li>
+        <li>Tocca <b>Flash</b>. Alla fine la scheda riparte e si apre il <b>Monitor</b>, che trova da solo la velocità giusta.</li>
+        <li><b>Pacchetti con più file</b> (bootloader, partizioni, app…): sceglili tutti insieme, o direttamente lo <code>.zip</code>. Gli indirizzi nei nomi (<code>0x20000_firmware.bin</code>) vengono usati così come sono, <code>SHA256SUMS.txt</code> serve per controllare i file, e il file per l'OTA viene messo da parte. La configurazione (NVS) viene salvata prima di scrivere: la ritrovi in <b>Configurazione salvata</b>, da scaricare o ripristinare.</li>
         <li><b>Il telefono non vede la scheda?</b> Se il LED della scheda resta spento, il telefono non la alimenta: usa un adattatore OTG (USB-C → USB-A) con il cavo del PC. Se si accende ma non compare nella lista, in <b>Altro</b> imposta il collegamento su <b>WebUSB</b>.</li>
         <li>Nel monitor: filtra errori e avvisi, guarda i valori nel <b>Grafico</b> (righe come <code>temp=23.4</code> o <code>12 34 56</code>), e ricevi un avviso se la scheda va in crash.</li>
       </ol>

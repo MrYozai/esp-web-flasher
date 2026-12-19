@@ -187,7 +187,7 @@ main.wrap { padding-top: 4px; }
 .launch-btn.busy { animation-duration: 1.2s; }
 
 /* stepper */
-.stepper { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 14px 0 0; padding: 0; counter-reset: s; }
+.stepper { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin: 14px 0 0; padding: 0; counter-reset: s; }
 .stepper li { counter-increment: s; display: grid; justify-items: center; gap: 6px; font: 500 9px/12px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--dim); text-align: center; position: relative; }
 .stepper li::before { content: counter(s); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; border: 1px solid var(--line-2); background: #070b16; color: var(--dim); transition: all .3s; position: relative; z-index: 1; }
 .stepper li:not(:last-child)::after { content: ""; position: absolute; top: 12px; left: calc(50% + 14px); right: calc(-50% + 14px); height: 1px; background: var(--line-2); }
@@ -209,6 +209,8 @@ main.wrap { padding-top: 4px; }
 /* ---------- last firmware ---------- */
 .last { display: flex; align-items: center; gap: 12px; }
 .last strong { font-size: 14px; overflow-wrap: anywhere; }
+.last-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.stat:nth-child(7) { animation-delay: .3s; }
 
 /* ---------- firmware drop zone & list ---------- */
 .dropzone {
@@ -256,6 +258,7 @@ main.wrap { padding-top: 4px; }
 .issues li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 19px; border: 1px solid; }
 .issues li .ic { width: 19px; height: 19px; }
 .issues .warn { color: #fde68a; background: rgba(251, 191, 36, .08); border-color: rgba(251, 191, 36, .3); }
+.issues .info { color: #bae6fd; background: rgba(34, 211, 238, .06); border-color: rgba(34, 211, 238, .28); }
 .issues .err { color: #fecdd3; background: rgba(251, 113, 133, .08); border-color: rgba(251, 113, 133, .35); }
 
 /* ---------- list rows, switches, selects ---------- */

@@ -26,8 +26,15 @@
 - Un'immagine unica (`*.merged.bin`) oppure più file insieme: bootloader, partizioni, `boot_app0`, app.
 - Legge dal contenuto di ogni file il **chip di destinazione** e propone gli **indirizzi giusti**, bootloader compreso (`0x0`, `0x1000` o `0x2000` a seconda del chip).
 - Blocca prima di iniziare: indirizzi non allineati, file sovrapposti, file per un chip diverso da quello collegato, firmware più grande della flash della scheda.
-- Fasi visibili (connessione, cancellazione, scrittura, verifica MD5, riavvio) con percentuale, velocità e tempo rimanente.
+- Fasi visibili (connessione, copia NVS, cancellazione, scrittura, verifica MD5, riavvio) con percentuale, velocità e tempo rimanente.
 - **Ultimo firmware salvato** nel browser: si riflasha con un tocco, comodo mentre sviluppi.
+
+**Pacchetti firmware e configurazione**
+- **Pacchetti con più file**, anche in `.zip`: gli indirizzi scritti nei nomi (`0x20000_firmware.bin`, `app@0x10000.bin`) vengono usati così come sono.
+- Legge la **tabella delle partizioni** (del pacchetto o della scheda): propone gli indirizzi di otadata e app, avvisa se un'app non va all'inizio di una partizione app o non ci entra.
+- **Conserva la configurazione (NVS)**: prima di scrivere ne salva una copia; se l'immagine unica o «Cancella tutta la flash» la sovrascriverebbero, la rimette al suo posto. Se la copia non riesce, non scrive niente.
+- La copia resta in **Configurazione salvata**: si scarica come `nvs_backup_<MAC>.bin` o si ripristina con un tocco.
+- Controlla i file con **`SHA256SUMS.txt`** e blocca quelli che non corrispondono; mette da parte il file per l'OTA identico all'app e ignora script e documenti.
 
 **Monitor seriale smart**
 - Colori dei log ESP-IDF, contatori e **filtri per errori e avvisi** (formati ESP-IDF e Arduino).
@@ -74,8 +81,8 @@ ESP32 · ESP32-S2 · ESP32-S3 · ESP32-C2 · ESP32-C3 · ESP32-C5 · ESP32-C6 ·
 ## Come si usa
 
 1. Collega la scheda con un cavo USB **che porti i dati**. Sul telefono va bene un cavo USB-C ↔ USB-C, o un adattatore OTG.
-2. Tocca **Scegli file .bin** e seleziona il firmware. Controlla chip e indirizzi proposti.
-3. Tocca **Collega e flasha**, scegli la scheda dall'elenco e consenti l'accesso.
+2. Tocca **Tocca per scegliere i file .bin** e seleziona il firmware: un `.bin`, tutti i file di un pacchetto o il suo `.zip`. Controlla chip e indirizzi proposti.
+3. Tocca **Flash**, scegli la scheda dall'elenco e consenti l'accesso.
 4. Al termine la scheda riparte e si apre il monitor.
 
 Per il solo monitor: sezione **Monitor** → **Collega**. Metodo di collegamento, aiuto e indirizzi sono nella sezione **Altro**.
