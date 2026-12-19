@@ -35,6 +35,8 @@
 - **Conserva la configurazione (NVS)**: prima di scrivere ne salva una copia; se l'immagine unica o «Cancella tutta la flash» la sovrascriverebbero, la rimette al suo posto. Se la copia non riesce, non scrive niente.
 - La copia resta in **Configurazione salvata**: si scarica come `nvs_backup_<MAC>.bin` o si ripristina con un tocco.
 - Controlla i file con **`SHA256SUMS.txt`** e blocca quelli che non corrispondono; mette da parte il file per l'OTA identico all'app e ignora script e documenti.
+- Un **pacchetto nuovo sostituisce quello di prima**, checksum compresi; un file singolo prende il posto della sua versione vecchia.
+- Legge la **versione del firmware** dentro i file e quella che gira sulla scheda: «Aggiornamento: 2.0.0 → 2.0.1», avvisa se torni indietro o se stai scrivendo un altro progetto.
 
 **Monitor seriale smart**
 - Colori dei log ESP-IDF, contatori e **filtri per errori e avvisi** (formati ESP-IDF e Arduino).

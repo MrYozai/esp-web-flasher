@@ -8,7 +8,7 @@ import { Monitor } from './monitor.js';
 import { Plotter } from './plot.js';
 import { levelOf, crashOf, resetOf, valuesOf } from './logparse.js';
 import { saveLast, loadLast, clearLast, saveNvs, loadNvs } from './history.js';
-import { parsePartitions, tableFromFiles, nvsOf, otadataOf, firstAppOf, partAt, filesOver, DEFAULT_NVS, parseSums, sha256, isSums, isDoc, isOtaName, unzip } from './package.js';
+import { parsePartitions, tableFromFiles, nvsOf, otadataOf, firstAppOf, partAt, filesOver, DEFAULT_NVS, parseSums, sha256, isSums, isDoc, isOtaName, unzip, versionLabel, compareVersions, appAfterFlash } from './package.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -145,6 +145,9 @@ function showDevice() {
       $('stUsb').textContent = BRIDGE_NAME(conn);
       $('stMac').textContent = board.mac ?? '—';
       $('stFeat').textContent = board.features.length ? board.features.join(' · ') : '—';
+      const run = board.running;
+      $('stFw').textContent = run ? `${versionLabel(run) || 'sconosciuto'} · ${run.label}` : board.partitions ? 'nessuna app' : '—';
+      $('stFw').title = run?.date ? `Compilato il ${run.date} ${run.time ?? ''} · ESP-IDF ${run.idf ?? '?'}` : '';
       $('stParts').textContent = board.partitions ? board.partitions.map((p) => p.label).join(' · ') : board.partError ? 'non leggibili' : 'nessuna tabella';
       $('stParts').title = board.partitions ? board.partitions.map((p) => `${p.label} ${hex(p.offset)} ${size(p.size)}`).join('\n') : '';
       $('stats').hidden = false;
@@ -337,29 +340,73 @@ $('copyLog').addEventListener('click', () => copy(logEl.textContent, $('copyLog'
 // ---------- firmware list ----------
 const PRESETS = [0x0, 0x1000, 0x8000, 0x10000];
 
+const appLabel = (list) => versionLabel(list.find((f) => f.app)?.app);
+
 async function addFiles(list) {
   // A .zip is opened here: the package's files are handled as if picked one by one.
   const items = [];
+  let zipped = false;
   for (const f of list) {
     const data = new Uint8Array(await f.arrayBuffer());
     if (/\.zip$/i.test(f.name)) {
+      zipped = true;
       try { items.push(...await unzip(data)); } catch (e) { toast(`${f.name}: ${e.message}`); }
     } else items.push({ name: f.name, data });
   }
+  const bins = items.filter((i) => /\.bin$/i.test(i.name) && !isDoc(i.name));
+  // A whole package (a zip, several .bin, or .bin with their checksums) takes the place of what was there:
+  // otherwise files and checksums of the previous version stay behind and clash with the new ones.
+  const isPackage = zipped || bins.length > 1 || (bins.length && items.some((i) => isSums(i.name)));
+  if (isPackage) {
+    const old = files.length ? appLabel(files) || `${files.length} file` : '';
+    files = []; sums = new Map(); notes = [];
+    if (old) notes.push({ pkg: true, text: `Nuovo pacchetto: ho tolto quello di prima (${old}).` });
+  } else {
+    notes = notes.filter((n) => !n.pkg && !n.replace); // about an earlier pick
+  }
   const ignored = [];
+  const added = [];
   for (const { name, data } of items) {
     if (!data.length) { toast(name + ' è vuoto.'); continue; }
-    if (isSums(name)) { for (const [k, v] of parseSums(new TextDecoder().decode(data))) sums.set(k, v); notes = notes.filter((n) => n.sums !== true); notes.push({ sums: true, text: `Controllo i file con ${name}.` }); continue; }
+    if (isSums(name)) {
+      sums = new Map(parseSums(new TextDecoder().decode(data)));
+      notes = notes.filter((n) => n.sums !== true);
+      notes.push({ sums: true, text: `Controllo i file con ${name}.` });
+      continue;
+    }
     if (isDoc(name) || !/\.bin$/i.test(name)) { ignored.push(name); continue; }
-    if (files.some((x) => x.name === name && x.data.length === data.length)) continue; // picked twice
-    files.push({ id: nextId++, name, data, sha: await sha256(data), ...analyze(name, data) });
+    const sha = await sha256(data);
+    if (files.some((x) => x.sha === sha && x.name === name)) continue; // the same file picked again
+    const f = { id: nextId++, name, data, sha, ...analyze(name, data) };
+    files.push(f);
+    added.push(f);
   }
   if (ignored.length) notes.push({ text: `Non sono firmware, li ignoro: ${ignored.join(', ')}.` });
   markCopies();
   resolveOffsets();
+  replaceOlder(added);
   files.sort((x, y) => (x.offset ?? 0) - (y.offset ?? 0));
   render();
   if (files.length) status('Controlla chip e indirizzi, poi tocca «Flash».');
+}
+
+// A file picked on its own replaces the older copy already in the list: same name, or same kind at the same
+// address (e.g. firmware_2.0.1.bin after 0x20000_firmware.bin). A merged image replaces everything.
+function replaceOlder(added) {
+  const fresh = new Set(added);
+  for (const f of added) {
+    if (!files.includes(f)) continue;
+    const olds = files.filter((x) => !fresh.has(x) && (
+      (f.kind === 'merged' && f.offset === 0) ||
+      x.name.toLowerCase() === f.name.toLowerCase() ||
+      (x.kind === f.kind && x.offset === f.offset && f.kind !== 'unknown')));
+    if (!olds.length) continue;
+    files = files.filter((x) => !olds.includes(x));
+    // The old package's checksums describe the files it had, not the one that replaces them.
+    for (const x of [...olds, f]) sums.delete(x.name.toLowerCase());
+    const was = olds.length === 1 ? olds[0].name + (olds[0].app ? ` (${versionLabel(olds[0].app)})` : '') : `${olds.length} file`;
+    notes.push({ replace: true, text: `${f.name}${f.app ? ` (${versionLabel(f.app)})` : ''} sostituisce ${was}.` });
+  }
 }
 
 // The same firmware twice (e.g. 0x20000_firmware.bin and firmware_2.0.0_OTA.bin): write it once.
@@ -415,7 +462,7 @@ function render() {
     const presets = presetList.map((a) => `<button type="button" data-set="${f.id}" data-addr="${a}" aria-pressed="${a === f.offset}">${hex(a)}</button>`).join('');
     return `<li class="file">
       <span class="avatar${unknown || mismatch ? ' bad' : ''}">${icon('memory')}</span>
-      <div><strong class="fname">${esc(f.name)}</strong><span class="fmeta">${size(f.data.length)} · ${esc(KIND_LABEL[f.kind])} ${chip}${sumTag(f)}</span></div>
+      <div><strong class="fname">${esc(f.name)}</strong><span class="fmeta">${size(f.data.length)} · ${esc(KIND_LABEL[f.kind])} ${chip}${f.app && versionLabel(f.app) ? `<span class="tag ver">${esc(versionLabel(f.app))}</span>` : ''}${sumTag(f)}</span></div>
       <button type="button" class="icon-btn small x" data-del="${f.id}" aria-label="Rimuovi ${esc(f.name)}" title="Rimuovi">${icon('delete')}</button>
       <div class="file-addr">
         <div class="field"><input id="off-${f.id}" data-id="${f.id}" value="${hex(f.offset)}" placeholder=" " autocomplete="off" autocapitalize="off" spellcheck="false"><label for="off-${f.id}">Indirizzo</label></div>
@@ -423,7 +470,8 @@ function render() {
       </div>
     </li>`;
   }).join('');
-  $('dropTitle').textContent = files.length ? 'Aggiungi altri file' : 'Tocca per scegliere i file .bin';
+  $('dropTitle').textContent = files.length ? 'Scegli altri file' : 'Tocca per scegliere i file .bin';
+  $('dropHint').textContent = files.length ? 'un pacchetto nuovo sostituisce questo · un file singolo si aggiunge, o prende il posto della sua versione vecchia' : 'oppure trascinali qui · immagine unica, pacchetto di file o .zip';
   const total = files.reduce((s, f) => s + f.data.length, 0);
   const chips = [...new Set(files.filter((f) => f.chip).map((f) => f.chip.name))];
   const table = tableFromFiles(files);
@@ -460,6 +508,20 @@ function packageChecks(msgs) {
         else if (f.data.length > p.size) add('err', `${f.name} (${size(f.data.length)}) non entra nella partizione ${p.label} (${size(p.size)}).`);
       }
       if (f.kind === 'otadata') { const o = otadataOf(table); if (o && o.offset !== f.offset) add('warn', `${f.name}: la tabella mette otadata a ${hex(o.offset)}, non a ${hex(f.offset)}.`); }
+    }
+  }
+  // Version: from what the board runs now to what it will run after the flash.
+  const now = board?.running, next = board ? appAfterFlash(files, board) : null;
+  if (now?.version && next?.version) {
+    const a = versionLabel(now), b = versionLabel(next);
+    const generic = (x) => !x || /^(arduino-lib-builder|app-template|main|esp-idf)$/i.test(x);
+    if (!generic(now.project) && !generic(next.project) && now.project !== next.project) add('warn', `Sulla scheda c'è «${a}», stai scrivendo «${b}»: è un altro firmware.`);
+    else {
+      const c = compareVersions(next.version, now.version);
+      if (c === 1) add('info', `Aggiornamento: ${now.version} → ${next.version}${next.date ? ` (compilata il ${next.date})` : ''}.`);
+      else if (c === 0 && now.version === next.version) add('info', `Sulla scheda c'è già la ${next.version}: la riscrivo uguale.`);
+      else if (c === -1) add('warn', `Torni a una versione precedente: ${now.version} → ${next.version}.`);
+      else if (now.version !== next.version) add('info', `Sulla scheda: ${a}. Dopo il flash: ${b}.`);
     }
   }
   // Configuration (NVS)
@@ -545,8 +607,9 @@ async function showLast() {
   $('lastCard').hidden = !lastRecord;
   if (!lastRecord) return;
   const totalSize = lastRecord.files.reduce((s, f) => s + f.data.length, 0);
-  $('lastName').textContent = lastRecord.files.map((f) => f.name).join(' + ');
-  $('lastMeta').textContent = [lastRecord.chip, size(totalSize), ago(lastRecord.at)].filter(Boolean).join(' · ');
+  const ver = appLabel(lastRecord.files.map((f) => analyze(f.name, new Uint8Array(f.data))));
+  $('lastName').textContent = ver || lastRecord.files.map((f) => f.name).join(' + ');
+  $('lastMeta').textContent = [ver ? `${lastRecord.files.length} file` : '', lastRecord.chip, size(totalSize), ago(lastRecord.at)].filter(Boolean).join(' · ');
 }
 $('lastLoad').addEventListener('click', () => {
   if (!lastRecord || busy) return;
@@ -686,7 +749,9 @@ $('go').addEventListener('click', async () => {
     progress({ p: 1 });
     setHud('done');
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
-    status(`Fatto in ${secs} s: ${info.chip?.name ?? 'la scheda'} è ripartito con il nuovo firmware.`, 'ok');
+    const nowRuns = appAfterFlash(files, info);
+    if (nowRuns) { info.running = nowRuns; board = info; showDevice(); }
+    status(`Fatto in ${secs} s: ${info.chip?.name ?? 'la scheda'} è ripartito con ${nowRuns?.version ? versionLabel(nowRuns) : 'il nuovo firmware'}.`, 'ok');
     log(`Completato in ${secs} s.`);
     haptic([30, 50, 30]);
     const fw = files.filter((f) => f.kind !== 'nvs');

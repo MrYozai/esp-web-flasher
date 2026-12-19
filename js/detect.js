@@ -1,7 +1,7 @@
 // Talking to the ROM bootloader: connect, read everything we can about the board, and guess what it is.
 import { libs } from './libs.js';
 import { chipByName } from './chips.js';
-import { parsePartitions } from './package.js';
+import { parsePartitions, otadataOf, activeApp, appInfo } from './package.js';
 import { driverFor } from './ports.js';
 
 const sizeToBytes = (s) => {
@@ -13,7 +13,7 @@ const sizeToBytes = (s) => {
 // The caller must call transport.disconnect() when done.
 export async function connectLoader(conn, { manual = false, baud = 115200, terminal }) {
   const { ESPLoader, Transport } = libs.esptool;
-  const info = { desc: null, chip: null, features: [], crystal: null, mac: null, flashSize: null, flashBytes: null, partitions: null, partError: null };
+  const info = { desc: null, chip: null, features: [], crystal: null, mac: null, flashSize: null, flashBytes: null, partitions: null, partError: null, running: null };
   // esptool-js reports details only as log lines: read them on the way through.
   const parse = (s) => {
     let m;
@@ -41,6 +41,16 @@ export async function connectLoader(conn, { manual = false, baud = 115200, termi
     } catch (e) {
       info.partitions = null;
       info.partError = String(e?.message ?? e);
+    }
+    // The firmware the board runs now: the app that otadata selects, and its version.
+    if (info.partitions) {
+      try {
+        const od = otadataOf(info.partitions);
+        const sel = od ? await loader.readFlash(od.offset, 0x1020) : null;
+        const app = activeApp(info.partitions, sel);
+        const desc = app ? appInfo(await loader.readFlash(app.offset, 0x100)) : null;
+        info.running = app ? { label: app.label, ...(desc ?? {}) } : null;
+      } catch { /* display only */ }
     }
     return { loader, transport, info };
   } catch (e) {

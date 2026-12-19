@@ -1,5 +1,5 @@
 // Chip table, firmware image analysis and address checks. No DOM here, so it can be unit-tested.
-import { addrFromName } from './package.js';
+import { addrFromName, appInfo, parsePartitions, firstAppOf } from './package.js';
 
 export const hex = (n) => '0x' + n.toString(16).toUpperCase();
 export const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : (n / 1024).toFixed(1) + ' KB');
@@ -52,7 +52,11 @@ export const KIND_LABEL = {
 export function analyze(name, d) {
   const r = guess(name, d);
   const a = addrFromName(name);
-  return Number.isFinite(a) ? { ...r, offset: a, named: true } : { ...r, named: false };
+  // Version written in the firmware (esp_app_desc_t), for an app or the app inside a merged image.
+  let app = null;
+  if (r.kind === 'app') app = appInfo(d);
+  if (r.kind === 'merged') { const p = firstAppOf(parsePartitions(d, 0x8000)); if (p && p.offset < d.length) app = appInfo(d, p.offset); }
+  return { ...r, app, ...(Number.isFinite(a) ? { offset: a, named: true } : { named: false }) };
 }
 
 function guess(name, d) {

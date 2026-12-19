@@ -142,3 +142,70 @@ export async function unzip(buf) {
   }
   return out;
 }
+
+// ---------- firmware version (esp_app_desc_t) ----------
+// ESP-IDF (and Arduino, which is built on it) put a description right after the first segment header:
+// magic 0xABCD5432, then version, project name, build time and date, IDF version.
+const APP_DESC_MAGIC = 0xABCD5432;
+export function appInfo(d, o = 0) {
+  if (!d || d.length < o + 176 || d[o] !== 0xE9 || u32(d, o + 32) !== APP_DESC_MAGIC) return null;
+  const str = (at, n) => {
+    let s = '';
+    for (let i = 0; i < n && d[o + at + i]; i++) { const c = d[o + at + i]; if (c < 0x20 || c > 0x7E) return s.trim(); s += String.fromCharCode(c); }
+    return s.trim();
+  };
+  const info = { version: str(48, 32), project: str(80, 32), time: str(112, 16), date: str(128, 16), idf: str(144, 32) };
+  return info.version || info.project ? info : null;
+}
+
+// Projects whose name says nothing about the firmware (Arduino core builds).
+const GENERIC = /^(arduino-lib-builder|app-template|main|esp-idf)$/i;
+export function versionLabel(info) {
+  if (!info) return '';
+  const name = info.project && !GENERIC.test(info.project) ? info.project : '';
+  return [name, info.version].filter(Boolean).join(' ');
+}
+
+// -1, 0, 1 for dotted versions ("2.0.1" vs "v2.0.0-3-gabc"); null when they are not comparable.
+export function compareVersions(a, b) {
+  const num = (v) => (/(\d+(?:\.\d+)*)/.exec(String(v)) || [])[1]?.split('.').map(Number);
+  const x = num(a), y = num(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return Math.sign(d);
+  }
+  return 0;
+}
+
+// Which app the bootloader starts: from the two otadata entries (highest valid sequence number).
+// Display only: the CRC is not checked.
+export function activeApp(parts, otadata) {
+  if (!parts) return null;
+  const otas = parts.filter((p) => p.app && p.subtype >= 0x10 && p.subtype < 0x20).sort((a, b) => a.subtype - b.subtype);
+  const factory = parts.find((p) => p.app && p.subtype === 0x00) ?? null;
+  let best = 0;
+  if (otadata && otas.length) {
+    for (const at of [0, 0x1000]) {
+      if (otadata.length < at + 32) continue;
+      const seq = u32(otadata, at), state = u32(otadata, at + 24);
+      if (seq && seq !== 0xFFFFFFFF && state !== 3 && state !== 4 && seq > best) best = seq; // 3 invalid, 4 aborted
+    }
+  }
+  if (best) return otas[(best - 1) % otas.length];
+  return factory ?? otas[0] ?? null;
+}
+
+// The app a set of files makes the board start, with its version (after a flash).
+export function appAfterFlash(files, before) {
+  const table = tableFromFiles(files) ?? before.partitions;
+  if (!table) return null;
+  const resetsChoice = files.some((f) => f.kind === 'otadata' || (f.kind === 'merged' && f.offset === 0));
+  const target = resetsChoice ? firstAppOf(table) : (before.running?.label && table.find((p) => p.label === before.running.label)) || firstAppOf(table);
+  if (!target) return null;
+  for (const f of files) {
+    if (f.offset === target.offset) { const i = appInfo(f.data); if (i) return { label: target.label, ...i }; }
+    if (f.offset < target.offset && f.offset + f.data.length > target.offset + 176) { const i = appInfo(f.data, target.offset - f.offset); if (i) return { label: target.label, ...i }; }
+  }
+  return before.running?.label === target.label ? before.running : null;
+}

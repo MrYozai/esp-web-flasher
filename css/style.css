@@ -211,6 +211,7 @@ main.wrap { padding-top: 4px; }
 .last strong { font-size: 14px; overflow-wrap: anywhere; }
 .last-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .stat:nth-child(7) { animation-delay: .3s; }
+.stat:nth-child(8) { animation-delay: .35s; }
 
 /* ---------- firmware drop zone & list ---------- */
 .dropzone {
@@ -258,6 +259,7 @@ main.wrap { padding-top: 4px; }
 .issues li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 19px; border: 1px solid; }
 .issues li .ic { width: 19px; height: 19px; }
 .issues .warn { color: #fde68a; background: rgba(251, 191, 36, .08); border-color: rgba(251, 191, 36, .3); }
+.tag.ver { color: #e9d5ff; background: rgba(192, 132, 252, .14); border-color: rgba(192, 132, 252, .35); }
 .issues .info { color: #bae6fd; background: rgba(34, 211, 238, .06); border-color: rgba(34, 211, 238, .28); }
 .issues .err { color: #fecdd3; background: rgba(251, 113, 133, .08); border-color: rgba(251, 113, 133, .35); }
 
