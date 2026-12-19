@@ -125,12 +125,16 @@ export async function findAgain(conn) {
   return d ? describe(wrapUsb(d), 'webusb', d) : null;
 }
 
-export async function waitForPort(conn, { timeout = 6000, interval = 400, cancelled = () => false } = {}) {
-  const end = Date.now() + timeout;
+// fresh: right after a reset, the handle from before may still be listed for a moment although the board
+// has re-enumerated; prefer a new one, and accept the old one only after `grace` ms (no re-enumeration).
+export async function waitForPort(conn, { timeout = 6000, interval = 400, cancelled = () => false, fresh = false, grace = 2500 } = {}) {
+  const t0 = Date.now();
+  const end = t0 + timeout;
+  const old = conn.device ?? conn.port;
   while (!cancelled()) {
     try {
       const c = await findAgain(conn);
-      if (c) return c;
+      if (c && (!fresh || (c.device ?? c.port) !== old || Date.now() - t0 >= grace)) return c;
     } catch { /* keep trying */ }
     if (timeout && Date.now() > end) return null;
     await new Promise((r) => setTimeout(r, interval));

@@ -64,6 +64,10 @@ export class Monitor {
     this.dec = new TextDecoder();
     this.good = 0;
     this.total = 0;
+    this.kick = 0;      // resets left to show the boot log of a silent board
+    this.heard = false; // bytes received since the port was opened
+    this.openId = 0;
+    this.refresh = false;
   }
 
   get running() { return this.want; }
@@ -77,9 +81,12 @@ export class Monitor {
   }
 
   // baud: a number, or 'auto' to find it.
-  async start(conn, baud) {
+  // kick: just after a flash. The board has booted before the port opened, and Espressif's USB drops what
+  // it prints while nobody reads: if nothing arrives, reset it while we listen so its boot log shows up.
+  async start(conn, baud, { kick = false } = {}) {
     if (this.want) await this.stop();
     this.conn = conn;
+    this.kick = kick ? 2 : 0;
     this.auto = baud === 'auto';
     this.baud = this.auto ? 115200 : baud;
     this.want = true;
@@ -155,7 +162,9 @@ export class Monitor {
         try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch { /* not all ports support it */ }
         if (wasLost) { this.note('— scheda ricollegata —'); wasLost = false; }
         this.good = 0; this.total = 0;
+        this.heard = false;
         this.setState('on');
+        if (this.kick > 0) this.watchSilence(port);
         this.reader = port.readable.getReader();
         for (;;) {
           const { value, done } = await this.reader.read();
@@ -170,7 +179,15 @@ export class Monitor {
         try { await port.close(); } catch { /* ignore */ }
       }
       if (!this.want) break;
-      if (this.reopen) { this.reopen = false; continue; }
+      if (this.reopen) {
+        this.reopen = false;
+        if (this.refresh) {
+          this.refresh = false;
+          const again = await waitForPort(this.conn, { timeout: 4000, fresh: true, grace: 1500, cancelled: () => !this.want });
+          if (again) this.conn = again;
+        }
+        continue;
+      }
       const why = lost ? ` (${lost.message ?? lost})` : '';
       if (opened) { this.note('— collegamento perso' + why + ', attendo la scheda —'); wasLost = true; }
       else if (failures++ === 0) this.note('— impossibile aprire la porta' + why + ', riprovo —');
@@ -182,6 +199,26 @@ export class Monitor {
     }
     this.flush();
     this.setState('off');
+  }
+
+  // Silent board after a flash: first a reset while listening (shows the boot log); if still nothing,
+  // reopen the port (the handle may predate a re-enumeration) and reset once more.
+  watchSilence(port) {
+    const id = ++this.openId;
+    const silent = () => this.openId === id && this.want && !this.heard && this.state === 'on';
+    setTimeout(async () => {
+      if (!silent() || this.kick <= 0) return;
+      this.kick--;
+      this.note('— nessun dato: riavvio la scheda per mostrare il boot —');
+      try { await pulseReset(port); } catch { /* stale handle: the reopen below fixes it */ }
+      setTimeout(() => {
+        if (!silent() || this.kick <= 0) return;
+        this.note('— ancora niente: riapro la porta —');
+        this.reopen = true;
+        this.refresh = true;
+        this.reader?.cancel().catch(() => {});
+      }, 2500);
+    }, 1200);
   }
 
   async reset() {
@@ -198,6 +235,7 @@ export class Monitor {
 
   // ---------- rendering ----------
   feed(bytes) {
+    if (!this.heard) { this.heard = true; this.kick = 0; }
     // Rolling text quality, decayed so it follows the current baud.
     const s = textScore(bytes);
     const keep = this.total > 2048 ? 0.5 : 1;

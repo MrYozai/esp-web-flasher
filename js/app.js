@@ -694,8 +694,8 @@ $('go').addEventListener('click', async () => {
     if ($('thenMonitor').checked) {
       showTab('monitor');
       monitor.note('— dopo il flash —');
-      const again = await waitForPort(c, { timeout: 8000 });
-      if (again) { conn = again; startMonitor(again); }
+      const again = await waitForPort(c, { timeout: 8000, fresh: true, grace: 1200 });
+      if (again) { conn = again; startMonitor(again, { kick: true }); }
       else setMonState('La scheda non è ricomparsa: premi RESET e tocca «Collega».', 'warn');
     }
     setTimeout(() => { if (!busy && !probing && hud.dataset.state === 'done') setHud('ready'); }, 2500);
@@ -811,9 +811,9 @@ setInterval(() => {
   }
 }, 1500);
 
-function startMonitor(c) {
+function startMonitor(c, opts) {
   const v = $('monBaud').value;
-  monitor.start(c, v === 'auto' ? 'auto' : Number(v));
+  monitor.start(c, v === 'auto' ? 'auto' : Number(v), opts);
 }
 
 $('monConnect').addEventListener('click', async () => {
